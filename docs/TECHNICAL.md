@@ -12,8 +12,8 @@ A cinematic horror entertainment platform with immersive visuals.
 
 Phantom Veil is a horror movie hub: browse curated and live horror titles, watch atmospheric trailers, search the catalog, keep a personal watchlist and profile. React + Vite frontend, Express + MongoDB backend, deployed on Vercel.
 
-**Live:** https://phantom-veil-omega.vercel.app
-**Health:** https://phantom-veil-omega.vercel.app/api/health
+**Live:** https://phantom-veil-haunts.vercel.app
+**Health:** https://phantom-veil-haunts.vercel.app/api/health
 
 ---
 
@@ -197,7 +197,7 @@ Single-server mode: `npm run build && npm start` serves the API and the built SP
 
 ### Vercel (current)
 
-The project `phantom-veil` is live at https://phantom-veil-omega.vercel.app.
+The project `phantom-veil` is live at https://phantom-veil-haunts.vercel.app.
 
 ```bash
 npx vercel link --yes --project phantom-veil

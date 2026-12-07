@@ -12,7 +12,7 @@
 ![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Deployed_on-Vercel-black?logo=vercel)
 
-### 🔗 [**Visit the live site →**](https://phantom-veil-omega.vercel.app)
+### 🔗 [**Visit the live site →**](https://phantom-veil-haunts.vercel.app)
 
 </div>
 
