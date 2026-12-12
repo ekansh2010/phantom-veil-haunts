@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, RotateCcw, X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
 import type { Movie } from "@/data/movies";
 import { youtubeEmbedUrl } from "@/lib/movies";
 import { clearProgress, formatClock, getProgress, isFinished, saveProgress } from "@/lib/watchProgress";
@@ -9,9 +9,9 @@ export type TheaterMode = "film" | "trailer";
 const SAVE_EVERY_MS = 5_000;
 
 /**
- * Full-screen player. "film" streams the full movie (public-domain titles hosted by
- * the Internet Archive) and remembers where you stopped; "trailer" plays the official
- * YouTube trailer.
+ * Full-screen player. "film" streams the full movie on the page (public-domain copies from
+ * Wikimedia Commons or the Internet Archive), falls back to a second copy if the first
+ * won't load, and remembers where you stopped; "trailer" plays the official YouTube trailer.
  */
 const Theater = ({ movie, mode, onClose }: { movie: Movie; mode: TheaterMode; onClose: () => void }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -20,6 +20,18 @@ const Theater = ({ movie, mode, onClose }: { movie: Movie; mode: TheaterMode; on
   const [resumedAt, setResumedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [buffering, setBuffering] = useState(true);
+  // If the main copy can't load (host busy, codec unsupported), switch to the backup copy.
+  const [onFallback, setOnFallback] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const stream = movie.stream;
+  const source = stream && (onFallback && stream.fallback ? { url: stream.fallback.url, provider: stream.fallback.provider, quality: stream.fallback.quality } : stream);
+
+  const onVideoError = () => {
+    if (stream?.fallback && !onFallback) {
+      setOnFallback(true);
+      setBuffering(true);
+    } else setFailed(true);
+  };
 
   const persist = useCallback(() => {
     const v = videoRef.current;
@@ -90,15 +102,15 @@ const Theater = ({ movie, mode, onClose }: { movie: Movie; mode: TheaterMode; on
           <p className="text-[10px] uppercase tracking-[0.3em] text-primary">{mode === "film" ? "Now playing · full movie" : "Official trailer"}</p>
           <h2 className="text-base md:text-lg font-semibold text-foreground truncate">{movie.title}</h2>
         </div>
-        {mode === "film" && movie.stream && (
-          <a
-            href={movie.stream.page}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Public domain · {movie.stream.provider} <ExternalLink size={12} />
-          </a>
+        {mode === "film" && source && (
+          <p className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground">
+            {source.quality && (
+              <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${source.quality && parseInt(source.quality) >= 700 ? "bg-white text-black" : "bg-white/10 text-white/80"}`}>
+                {source.quality}
+              </span>
+            )}
+            Public domain · {source.provider}
+          </p>
         )}
         <button
           ref={closeRef}
@@ -111,32 +123,31 @@ const Theater = ({ movie, mode, onClose }: { movie: Movie; mode: TheaterMode; on
       </div>
 
       <div className="relative flex-1 min-h-0 flex items-center justify-center px-0 md:px-8 pb-4 md:pb-8">
-        {mode === "film" && movie.stream ? (
+        {mode === "film" && source ? (
           failed ? (
             <div className="max-w-md text-center px-6">
               <p className="text-foreground font-medium">The stream didn't load.</p>
-              <p className="text-sm text-muted-foreground mt-2">The Internet Archive may be busy. Try again, or watch it on their site.</p>
+              <p className="text-sm text-muted-foreground mt-2">The film's host may be busy for a moment. Your place is saved, so try again in a few seconds.</p>
               <div className="flex flex-wrap justify-center gap-3 mt-5">
                 <button
                   onClick={() => {
                     setFailed(false);
+                    setOnFallback(false);
+                    setAttempt((n) => n + 1);
                     setBuffering(true);
                   }}
                   className="btn-horror px-5 py-2.5 rounded-lg text-sm font-medium text-primary-foreground"
                 >
                   Try again
                 </button>
-                <a href={movie.stream.page} target="_blank" rel="noopener noreferrer" className="px-5 py-2.5 rounded-lg border border-border text-sm hover:bg-muted transition-colors inline-flex items-center gap-2">
-                  Open on Internet Archive <ExternalLink size={14} />
-                </a>
               </div>
             </div>
           ) : (
             <>
               <video
                 ref={videoRef}
-                key={movie.stream.url}
-                src={movie.stream.url}
+                key={`${source.url}#${attempt}`}
+                src={source.url}
                 poster={movie.backdrop || undefined}
                 className="w-full h-full max-h-full bg-black object-contain"
                 controls
@@ -149,7 +160,7 @@ const Theater = ({ movie, mode, onClose }: { movie: Movie; mode: TheaterMode; on
                 onWaiting={() => setBuffering(true)}
                 onPlaying={() => setBuffering(false)}
                 onCanPlay={() => setBuffering(false)}
-                onError={() => setFailed(true)}
+                onError={onVideoError}
               />
               {buffering && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>

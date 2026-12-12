@@ -1,6 +1,6 @@
 import type { IMovie, IUser } from "../models/index.js";
 import { normalizeTrailerUrl } from "../data/catalog.js";
-import { archivePageUrl, archiveStreamUrl } from "../data/publicDomain.js";
+import { archivePageUrl, archiveStreamUrl, publicDomainFilmFor, qualityLabel, streamSourcesFor, type StreamProvider } from "../data/publicDomain.js";
 
 export interface PublicUser {
   id: string;
@@ -27,9 +27,17 @@ export interface PublicStream {
   url: string;
   /** Page crediting the host (and offering downloads). */
   page: string;
-  provider: "Internet Archive";
+  provider: StreamProvider;
   /** Minutes, when known. */
   runtime?: number;
+  /** Vertical resolution in pixels, when known. */
+  height?: number;
+  /** "1080p", "720p", "480p"… */
+  quality?: string;
+  /** 720p and up. */
+  hd?: boolean;
+  /** A second copy the player switches to if the main one fails to load. */
+  fallback?: { url: string; provider: StreamProvider; quality: string };
 }
 
 export interface PublicMovie {
@@ -107,10 +115,27 @@ export const toPublicMovie = (m: IMovie, options: { detail?: boolean } = {}): Pu
   const extra = out as unknown as Record<string, unknown>;
   for (const f of OPTIONAL_FIELDS) if (isPresent(m[f])) extra[f] = m[f];
   if (options.detail) for (const f of DETAIL_FIELDS) if (isPresent(m[f])) extra[f] = m[f];
-  if (m.archiveId && m.archiveFile) {
-    out.stream = { url: archiveStreamUrl(m.archiveId, m.archiveFile), page: archivePageUrl(m.archiveId), provider: "Internet Archive", ...(m.runtime ? { runtime: m.runtime } : {}) };
-  }
+  if (m.archiveId && m.archiveFile) out.stream = streamFor(m);
   return out;
+};
+
+/** The stream for a playable title: the bundled film's best copy, or the stored archive file. */
+const streamFor = (m: IMovie): PublicStream => {
+  const runtime = m.runtime ? { runtime: m.runtime } : {};
+  const film = publicDomainFilmFor(m);
+  if (!film) return { url: archiveStreamUrl(m.archiveId!, m.archiveFile!), page: archivePageUrl(m.archiveId!), provider: "Internet Archive", ...runtime };
+  const { main, fallback } = streamSourcesFor(film);
+  const q = qualityLabel(main.height);
+  return {
+    url: main.url,
+    page: main.page,
+    provider: main.provider,
+    ...runtime,
+    height: main.height,
+    quality: q.label,
+    hd: q.hd,
+    ...(fallback ? { fallback: { url: fallback.url, provider: fallback.provider, quality: qualityLabel(fallback.height).label } } : {}),
+  };
 };
 
 /** Array.map-safe list serializer (map passes the index as a second argument). */

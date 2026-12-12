@@ -85,11 +85,11 @@ describe("linking bundled films to TMDB", () => {
     expect(ids).toContain("tmdb-28910");
     expect(ids).not.toContain("pd-carnival-of-souls");
     const linked = free.movies.find((m: { id: string }) => m.id === "tmdb-28910");
-    expect(linked).toMatchObject({ rating: 6.9, stream: { url: "https://archive.org/download/CarnivalofSouls/CarnivalOfSouls.mp4" } });
+    expect(linked).toMatchObject({ rating: 6.9, stream: { provider: "Wikimedia Commons", fallback: { url: "https://archive.org/download/CarnivalofSouls/CarnivalOfSouls.mp4" } } });
 
     // Old links to the bundled id resolve to the TMDB record.
     const detail = await api().get("/api/movies/pd-carnival-of-souls");
-    expect(detail.body).toMatchObject({ id: "tmdb-28910", trailerKey: "carnivalTrailer", stream: { provider: "Internet Archive" } });
+    expect(detail.body).toMatchObject({ id: "tmdb-28910", trailerKey: "carnivalTrailer", stream: { provider: "Wikimedia Commons" } });
   });
 
   it("does not search again for films TMDB didn't match until the recheck window passes", async () => {

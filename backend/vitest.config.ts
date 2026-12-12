@@ -20,6 +20,8 @@ export default defineConfig({
       SEED_DEMO_DATA: "false",
       RATE_LIMIT_ENABLED: "false",
       EXTERNAL_CATALOG_ENABLED: "false",
+      // The TMDB suites exercise the full library; the playable-only default has its own test.
+      TMDB_PLAYABLE_ONLY: "false",
       FRONTEND_URL: "http://localhost:8080",
       LOG_LEVEL: "silent",
     },

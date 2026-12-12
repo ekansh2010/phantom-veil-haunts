@@ -39,6 +39,14 @@ export interface MovieStream {
   page: string;
   provider: string;
   runtime?: number;
+  /** Vertical resolution in pixels, when known. */
+  height?: number;
+  /** "1080p", "720p", "480p"… */
+  quality?: string;
+  /** 720p and up. */
+  hd?: boolean;
+  /** Second copy the player switches to if the main one fails to load. */
+  fallback?: { url: string; provider: string; quality: string };
 }
 
 export interface CastMember {

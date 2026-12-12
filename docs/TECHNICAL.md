@@ -188,6 +188,7 @@ Single-server mode: `npm run build && npm start` serves the API and the built SP
 | `TMDB_API_KEY` | no | none | TMDB v3 API key (alternative to the read token) |
 | `TMDB_REGION` | no | `IN` | Watch-provider region (US is the fallback) |
 | `TMDB_DETAILS_TTL_HOURS` | no | `168` | How long cached videos/credits/providers stay fresh |
+| `TMDB_PLAYABLE_ONLY` | no | `true` | Import only TMDB titles that play in full (the bundled public-domain films). `false` adds the wider copyrighted library (trailer + where-to-watch only) |
 | `CRON_SECRET` | prod | none | Protects `GET /api/cron/sync` (Vercel Cron sends it as a Bearer token) |
 | `RATE_LIMIT_ENABLED` | no | true (false in tests) | Rate limiting |
 | `TRUST_PROXY` | no | `1` | Proxy hops (correct client IPs) |

@@ -38,6 +38,12 @@ const buildSchema = (nodeEnv: "development" | "production" | "test") =>
     TMDB_READ_TOKEN: z.string().trim().optional(),
     /** Watch-provider region (ISO 3166-1); US is used as a fallback. */
     TMDB_REGION: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).default("IN"),
+    /**
+     * Only keep TMDB titles that can be played in full on the site (the bundled public-domain
+     * films); TMDB then just adds ratings, backdrops and cast. Set to false to import the wider
+     * horror library, whose titles offer a trailer and where-to-watch instead of the film.
+     */
+    TMDB_PLAYABLE_ONLY: booleanFromEnv(true),
     /** How long fetched detail data (videos, credits, providers) stays fresh. */
     TMDB_DETAILS_TTL_HOURS: z.coerce.number().positive().default(168),
     /** Shared secret for /api/cron/* (Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`). */

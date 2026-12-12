@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Check, Clock, Download, ExternalLink, Film, Play, Plus, Star, Tv } from "lucide-react";
+import { ArrowLeft, Check, Clock, ExternalLink, Film, Play, Plus, Star, Tv } from "lucide-react";
 import { motion } from "framer-motion";
 import Navbar from "@/components/Navbar";
 import MovieRow from "@/components/MovieRow";
@@ -277,22 +277,23 @@ const MovieDetail = () => {
                 Free to watch, legally
               </h2>
               <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                {movie.title} is in the public domain. The full film streams from the {movie.stream.provider}, a non-profit library, with no sign-up and no ads. Your place is
-                saved on this device so you can pick up where you left off.
+                {movie.title} is in the public domain. The full film plays right here{movie.stream.quality ? ` in ${movie.stream.quality}` : ""}, streamed from{" "}
+                {movie.stream.provider === "Internet Archive" ? "the Internet Archive" : movie.stream.provider}, with no sign-up and no ads. Your place is saved on this
+                device so you can pick up where you left off.
               </p>
             </div>
-            <div className="flex gap-3">
+            <div className="flex items-center gap-3">
+              {movie.stream.quality && (
+                <span
+                  className={`rounded px-2 py-1 text-xs font-bold tracking-wider ${movie.stream.hd ? "bg-white text-black" : "bg-white/10 text-white/80"}`}
+                  aria-label={`Quality ${movie.stream.quality}`}
+                >
+                  {movie.stream.hd ? `HD · ${movie.stream.quality}` : `SD · ${movie.stream.quality}`}
+                </span>
+              )}
               <button onClick={() => setPlayer("film")} className="btn-horror px-5 py-2.5 rounded-lg text-sm font-semibold text-primary-foreground inline-flex items-center gap-2">
                 <Play size={15} className="fill-current" /> {resume ? "Resume" : "Play"}
               </button>
-              <a
-                href={movie.stream.page}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-5 py-2.5 rounded-lg border border-white/15 text-sm hover:bg-white/5 transition-colors inline-flex items-center gap-2"
-              >
-                <Download size={15} /> Download
-              </a>
             </div>
           </section>
         )}

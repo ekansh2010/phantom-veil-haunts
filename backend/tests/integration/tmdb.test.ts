@@ -57,6 +57,24 @@ describe("TMDB library (configured)", () => {
     expect((await SyncState.findOne({ key: "tmdb-sync:daily" }).lean())?.lastSuccessAt).toBeTruthy();
   });
 
+  it("with TMDB_PLAYABLE_ONLY (the default) keeps only titles that play in full", async () => {
+    env.TMDB_PLAYABLE_ONLY = true;
+    try {
+      // None of the fixture's horror titles are public domain, so nothing is imported.
+      await runTmdbSync({ mode: "daily" });
+      expect(await Movie.countDocuments({ source: "tmdb" })).toBe(0);
+
+      const base = mapTmdbListItem(discover.results[0])!;
+      const nosferatu = { ...base, id: "tmdb-653", tmdbId: 653, title: "Nosferatu", originalTitle: "Nosferatu, eine Symphonie des Grauens", year: 1922 };
+      expect(await upsertTmdbMovies([{ fields: base, tags: [] }, { fields: nosferatu, tags: [] }])).toBe(1);
+      const stored = await Movie.find({ source: "tmdb" }).lean();
+      expect(stored.map((m) => m.id)).toEqual(["tmdb-653"]);
+      expect(stored[0].archiveId).toBeTruthy();
+    } finally {
+      env.TMDB_PLAYABLE_ONLY = false;
+    }
+  });
+
   it("is resumable: a small budget saves the cursor and the next run continues", async () => {
     const r1 = await runTmdbSync({ mode: "full", maxSteps: 3 });
     expect(r1).toMatchObject({ done: false, cursor: 3, stepsRun: 3 });

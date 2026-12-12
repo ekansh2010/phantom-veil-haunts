@@ -23,6 +23,9 @@ describe("public movie endpoints", () => {
       page: "https://archive.org/details/Night.Of.The.Living.Dead_1080p",
       provider: "Internet Archive",
       runtime: 96,
+      height: 1080,
+      quality: "1080p",
+      hd: true,
     });
     expect(free[0]).not.toHaveProperty("source");
     expect(free[0]).not.toHaveProperty("_id");
@@ -45,8 +48,24 @@ describe("public movie endpoints", () => {
   it("GET /api/movies/:id returns one title", async () => {
     const res = await api().get("/api/movies/pd-carnival-of-souls");
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id: "pd-carnival-of-souls", title: "Carnival of Souls", year: 1962, directors: ["Herk Harvey"], runtime: 83 });
-    expect(res.body.stream.url).toBe("https://archive.org/download/CarnivalofSouls/CarnivalOfSouls.mp4");
+    expect(res.body).toMatchObject({ id: "pd-carnival-of-souls", title: "Carnival of Souls", year: 1962, directors: ["Herk Harvey"], runtime: 78 });
+    expect(res.body.stream).toMatchObject({ provider: "Wikimedia Commons", quality: "1080p", fallback: { url: "https://archive.org/download/CarnivalofSouls/CarnivalOfSouls.mp4" } });
+  });
+
+  it("streams the sharpest copy, keeps the archive file as a fallback and labels quality", async () => {
+    const hd = (await api().get("/api/movies/pd-nosferatu")).body.stream;
+    expect(hd).toMatchObject({ provider: "Wikimedia Commons", height: 1080, quality: "1080p", hd: true });
+    expect(hd.url).toMatch(/^https:\/\/upload\.wikimedia\.org\/.+\.webm$/);
+    expect(hd.page).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    expect(hd.fallback).toEqual({
+      url: "https://archive.org/download/Nosferatu_most_complete_version_93_mins./Nosferatu_1922_Symphony_of_Horror_512kb.mp4",
+      provider: "Internet Archive",
+      quality: "240p",
+    });
+
+    const sd = (await api().get("/api/movies/pd-haxan")).body.stream;
+    expect(sd).toMatchObject({ provider: "Internet Archive", quality: "240p", hd: false });
+    expect(sd).not.toHaveProperty("fallback");
   });
 
   it("GET /api/movies/:id 404s for unknown ids", async () => {

@@ -10,7 +10,7 @@ const MovieCard = ({ movie, progress }: { movie: Movie; progress?: number }) => 
     <Link
       to={`/movie/${movie.id}`}
       className="group relative block flex-shrink-0 w-[150px] sm:w-[170px] md:w-[190px] focus-visible:outline-none"
-      aria-label={`${movie.title} (${movie.year})${playable ? ", full movie available" : ""}`}
+      aria-label={`${movie.title} (${movie.year})${playable ? `, full movie available${movie.stream?.quality ? ` in ${movie.stream.quality}` : ""}` : ""}`}
     >
       <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-muted/40 ring-1 ring-white/5 shadow-[0_10px_30px_-12px_rgba(0,0,0,0.9)] transition duration-300 group-hover:-translate-y-1 group-hover:ring-primary/60 group-hover:shadow-[0_18px_40px_-12px_rgba(220,38,38,0.35)] group-focus-visible:ring-2 group-focus-visible:ring-primary">
         <img
@@ -27,8 +27,16 @@ const MovieCard = ({ movie, progress }: { movie: Movie; progress?: number }) => 
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent opacity-70 group-hover:opacity-100 transition-opacity" />
 
         {playable && (
-          <span className="absolute top-2 left-2 rounded bg-primary/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary-foreground shadow">
-            Full movie
+          <span className="absolute top-2 left-2 flex items-center gap-1">
+            <span className="rounded bg-primary/90 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary-foreground shadow">Full movie</span>
+            {movie.stream?.quality && (
+              <span
+                className={`rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wider shadow ${movie.stream.hd ? "bg-white text-black" : "bg-black/70 text-white/80"}`}
+                title={movie.stream.quality}
+              >
+                {movie.stream.hd ? "HD" : "SD"}
+              </span>
+            )}
           </span>
         )}
         {movie.rating > 0 && (

@@ -74,7 +74,9 @@ const withStream = <T extends object>(set: T, fields: Pick<TmdbListFields, "titl
 
 /** Upserts list results by tmdb id in ONE bulk write. Curated (seed/admin) titles are never overwritten. */
 export const upsertTmdbMovies = async (items: Array<{ fields: TmdbListFields; tags: string[] }>): Promise<number> => {
-  const unique = [...new Map(items.map((i) => [i.fields.id, i])).values()];
+  const unique = [...new Map(items.map((i) => [i.fields.id, i])).values()].filter(
+    (i) => !env.TMDB_PLAYABLE_ONLY || streamFieldsFor(i.fields.title, i.fields.year, i.fields.originalTitle),
+  );
   if (!unique.length) return 0;
   const ops: AnyBulkWriteOperation<IMovie>[] = unique.map(({ fields, tags }) => {
     const { set, tags: allTags } = withStream(definedOnly(fields), fields, tags);
