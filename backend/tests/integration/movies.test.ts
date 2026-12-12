@@ -12,18 +12,27 @@ describe("public movie endpoints", () => {
     expect(res.status).toBe(200);
     expect(res.headers["cache-control"]).toMatch(/max-age/);
     const titles = res.body.map((c: { title: string }) => c.title);
-    expect(titles).toEqual(["Trending Horror", "New Nightmares", "Supernatural Horror", "Psychological Horror", "Classic Horror", "Zombie Apocalypse", "Haunted House"]);
+    // "Slasher" has only two bundled films, so the sparse row is left out.
+    expect(titles).toEqual(["Watch Free Tonight", "Supernatural Horror", "Night of the Undead", "Silent Nightmares", "Haunted House", "Psychological Horror", "Drive-in Creature Features"]);
 
-    const trending = res.body[0].movies;
-    expect(trending[0]).toMatchObject({ id: "3", title: "The Whisper" }); // highest popularity
-    expect(trending[0]).not.toHaveProperty("source");
-    expect(trending[0]).not.toHaveProperty("_id");
-    expect(Object.keys(trending[0])).toEqual(expect.arrayContaining(["id", "title", "poster", "rating", "duration", "year", "description", "genre", "cast", "mediaType"]));
+    const free = res.body[0].movies;
+    expect(free).toHaveLength(20);
+    expect(free[0]).toMatchObject({ id: "pd-night-of-the-living-dead", title: "Night of the Living Dead", year: 1968 }); // curated order
+    expect(free[0].stream).toEqual({
+      url: "https://archive.org/download/Night.Of.The.Living.Dead_1080p/NightOfTheLivingDead_PS3.mp4",
+      page: "https://archive.org/details/Night.Of.The.Living.Dead_1080p",
+      provider: "Internet Archive",
+      runtime: 96,
+    });
+    expect(free[0]).not.toHaveProperty("source");
+    expect(free[0]).not.toHaveProperty("_id");
+    expect(free[0]).not.toHaveProperty("archiveId");
+    expect(Object.keys(free[0])).toEqual(expect.arrayContaining(["id", "title", "poster", "rating", "duration", "year", "description", "genre", "cast", "mediaType"]));
 
-    const newest = res.body[1].movies;
-    expect(newest[0].year).toBe(2025);
-    const zombie = res.body.find((c: { title: string }) => c.title === "Zombie Apocalypse");
-    expect(zombie.movies.map((m: { id: string }) => m.id)).toEqual(["4"]);
+    const silent = res.body.find((c: { key: string }) => c.key === "silent");
+    expect(silent.movies.every((m: { year: number }) => m.year < 1930)).toBe(true);
+    const zombie = res.body.find((c: { key: string }) => c.key === "zombie");
+    expect(zombie.movies.map((m: { id: string }) => m.id)).toContain("pd-white-zombie");
   });
 
   it("GET /api/movies omits empty rows and returns [] for an empty catalog", async () => {
@@ -34,9 +43,10 @@ describe("public movie endpoints", () => {
   });
 
   it("GET /api/movies/:id returns one title", async () => {
-    const res = await api().get("/api/movies/5");
+    const res = await api().get("/api/movies/pd-carnival-of-souls");
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id: "5", title: "Porcelain", genre: "Psychological Horror" });
+    expect(res.body).toMatchObject({ id: "pd-carnival-of-souls", title: "Carnival of Souls", year: 1962, directors: ["Herk Harvey"], runtime: 83 });
+    expect(res.body.stream.url).toBe("https://archive.org/download/CarnivalofSouls/CarnivalOfSouls.mp4");
   });
 
   it("GET /api/movies/:id 404s for unknown ids", async () => {
@@ -52,14 +62,14 @@ describe("public movie endpoints", () => {
   });
 
   it("GET /api/movies/:id/similar returns same-genre titles first, never itself", async () => {
-    const res = await api().get("/api/movies/1/similar");
+    const res = await api().get("/api/movies/pd-white-zombie/similar");
     expect(res.status).toBe(200);
     const ids = res.body.map((m: { id: string }) => m.id);
-    expect(ids).not.toContain("1");
-    // Same-genre titles by rating first, then topped up with the best of the rest.
-    expect(ids.slice(0, 3)).toEqual(["3", "8", "7"]);
-    expect(ids).toHaveLength(7);
-    expect(new Set(ids).size).toBe(7);
+    expect(ids).not.toContain("pd-white-zombie");
+    // Same specific sub-genre (zombie / supernatural) first, by popularity.
+    expect(ids.slice(0, 2)).toEqual(["pd-night-of-the-living-dead", "pd-nosferatu"]);
+    expect(ids).toHaveLength(8);
+    expect(new Set(ids).size).toBe(8);
   });
 
   it("GET /api/movies/:id/similar 404s for unknown ids", async () => {
@@ -67,16 +77,16 @@ describe("public movie endpoints", () => {
   });
 
   it("GET /api/movies/search finds by title, cast or genre (case-insensitive) with pagination", async () => {
-    const byTitle = await api().get("/api/movies/search").query({ q: "whisper" });
+    const byTitle = await api().get("/api/movies/search").query({ q: "carnival" });
     expect(byTitle.status).toBe(200);
     expect(byTitle.body).toMatchObject({ total: 1, page: 1, limit: 20, totalPages: 1 });
-    expect(byTitle.body.items[0].id).toBe("3");
+    expect(byTitle.body.items[0].id).toBe("pd-carnival-of-souls");
 
-    const byCast = await api().get("/api/movies/search").query({ q: "nadia" });
-    expect(byCast.body.items.map((m: { id: string }) => m.id)).toEqual(["6"]);
+    const byCast = await api().get("/api/movies/search").query({ q: "VINCENT PRICE" });
+    expect(byCast.body.items.map((m: { id: string }) => m.id)).toEqual(["pd-house-on-haunted-hill", "pd-the-last-man-on-earth", "pd-the-bat"]);
 
-    const byGenre = await api().get("/api/movies/search").query({ genre: "supernatural", limit: 2, page: 2 });
-    expect(byGenre.body).toMatchObject({ total: 4, page: 2, limit: 2, totalPages: 2 });
+    const byGenre = await api().get("/api/movies/search").query({ genre: "silent", limit: 2, page: 2 });
+    expect(byGenre.body).toMatchObject({ total: 8, page: 2, limit: 2, totalPages: 4 });
     expect(byGenre.body.items).toHaveLength(2);
   });
 
@@ -102,7 +112,7 @@ describe("admin catalog management", () => {
     const created = await api().post("/api/movies").set(auth(admin.token)).send(newMovie);
     expect(created.status).toBe(201);
     expect(created.body.id).toMatch(/^pv_[a-f0-9]{24}$/);
-    expect(created.body.trailer).toMatch(/^https:\/\//);
+    expect(created.body).not.toHaveProperty("trailer"); // no stock clip passed off as a trailer
 
     const updated = await api().patch(`/api/movies/${created.body.id}`).set(auth(admin.token)).send({ rating: 9.4 });
     expect(updated.status).toBe(200);
@@ -117,9 +127,9 @@ describe("admin catalog management", () => {
     await seedCatalog();
     const admin = await registerAdmin();
     const user = await registerUser();
-    await api().post("/api/watchlist").set(auth(user.token)).send({ movie_id: "2" });
-    await api().delete("/api/movies/2").set(auth(admin.token)).expect(204);
-    expect(await WatchlistEntry.countDocuments({ movieId: "2" })).toBe(0);
+    await api().post("/api/watchlist").set(auth(user.token)).send({ movie_id: "pd-the-bat" });
+    await api().delete("/api/movies/pd-the-bat").set(auth(admin.token)).expect(204);
+    expect(await WatchlistEntry.countDocuments({ movieId: "pd-the-bat" })).toBe(0);
   });
 
   it("403 for non-admins and 401 for anonymous users", async () => {

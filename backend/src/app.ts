@@ -70,7 +70,7 @@ export const createApp = (options: AppOptions = {}): Express => {
       status: db ? "alive in the veil" : "degraded",
       db: db ? "connected" : "disconnected",
       tmdb: isTmdbConfigured() ? "configured" : "not configured",
-      catalog: isTmdbConfigured() ? "tmdb" : "bundled+tvmaze",
+      catalog: isTmdbConfigured() ? "tmdb+public-domain" : "public-domain",
       time: new Date().toISOString(),
     });
   };

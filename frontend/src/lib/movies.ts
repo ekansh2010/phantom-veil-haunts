@@ -25,12 +25,14 @@ export interface BrowseFilters {
 }
 
 export const SUBGENRE_OPTIONS = [
+  { key: "free", label: "Full movies (free)" },
   { key: "supernatural", label: "Supernatural" },
   { key: "psychological", label: "Psychological" },
   { key: "slasher", label: "Slasher" },
   { key: "zombie", label: "Zombie" },
   { key: "haunted-house", label: "Haunted House" },
   { key: "classic", label: "Classic (pre-1980)" },
+  { key: "silent", label: "Silent era (pre-1930)" },
 ];
 
 export const SORT_OPTIONS: Array<{ key: BrowseSort; label: string }> = [
@@ -78,3 +80,9 @@ export const browseHrefForRow = (key?: string): string | undefined => {
 export const youtubeEmbedUrl = (key: string) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&rel=0`;
 
 export const formatVotes = (n?: number) => (n === undefined ? "" : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
+
+/** What the Play button will do for a title, if anything. */
+export const playOptions = (movie: Movie) => ({
+  film: Boolean(movie.stream),
+  trailer: Boolean(movie.trailerKey || (!movie.stream && movie.trailer)),
+});

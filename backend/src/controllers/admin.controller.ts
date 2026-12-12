@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { currentUser } from "../middleware/auth.middleware.js";
 import type { Role } from "../models/index.js";
 import * as adminService from "../services/admin.service.js";
+import { linkPublicDomainFilms } from "../services/tmdb/publicDomain.service.js";
 import { runTmdbSync, SyncMode } from "../services/tmdb/sync.service.js";
 
 /** Leaves headroom under the function's maxDuration (60 s); call again to continue. */
@@ -30,5 +31,8 @@ export const deleteUser = async (req: Request<Params>, res: Response) => {
 /** Manual TMDB import/refresh. Resumable: repeat until `done` is true. A no-op (200) without a TMDB key. */
 export const syncTmdb = async (req: Request, res: Response) => {
   const { mode, reset } = req.body as { mode: SyncMode; reset: boolean };
-  res.json(await runTmdbSync({ mode, reset, budgetMs: ADMIN_SYNC_BUDGET_MS }));
+  const started = Date.now();
+  const result = await runTmdbSync({ mode, reset, budgetMs: ADMIN_SYNC_BUDGET_MS });
+  const linked = await linkPublicDomainFilms({ budgetMs: Math.max(3_000, ADMIN_SYNC_BUDGET_MS - (Date.now() - started)) });
+  res.json({ ...result, linked });
 };

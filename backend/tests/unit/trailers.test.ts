@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupTrailerFor, normalizeTrailerUrl, SEED_MOVIES } from "../../src/data/catalog";
+import { normalizeTrailerUrl, SEED_MOVIES } from "../../src/data/catalog";
 import { toPublicMovie } from "../../src/services/serializers";
 import type { IMovie } from "../../src/models/index";
 
@@ -18,9 +18,12 @@ describe("trailer URLs", () => {
     }
   });
 
-  it("bundled catalog and fallbacks only use current clip URLs", () => {
-    for (const m of SEED_MOVIES) expect(m.trailer).toMatch(CURRENT);
-    for (const g of ["zombie", "psychological", "haunted house", "ghost", ""]) expect(backupTrailerFor(g)).toMatch(CURRENT);
+  it("rewritten URLs use the current clip format", () => {
+    expect(normalizeTrailerUrl("https://assets.mixkit.co/videos/preview/mixkit-x-41621-large.mp4")).toMatch(CURRENT);
+  });
+
+  it("bundled films carry no stock clips posing as trailers", () => {
+    for (const m of SEED_MOVIES) expect(m.trailer).toBeUndefined();
   });
 
   it("serializer fixes legacy URLs stored in the database", () => {

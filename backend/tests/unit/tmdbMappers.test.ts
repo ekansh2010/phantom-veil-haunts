@@ -46,14 +46,14 @@ describe("mapTmdbListItem", () => {
     expect(conjuring.backdrop).toBe("");
     const notHorror = mapTmdbListItem(discover.results[3])!;
     expect(notHorror.isHorror).toBe(false);
-    expect(notHorror.poster).toBe("/posters/poster3.jpg");
+    expect(notHorror.poster).toBe("/posters/no-poster.svg");
     expect(mapTmdbListItem(discover.results[4])).toBeNull();
     expect(mapTmdbListItem(null)).toBeNull();
     expect(mapTmdbListItem({ id: -3, title: "x" })).toBeNull();
   });
 
   it("rejects image paths that are not plain TMDB file paths", () => {
-    expect(mapTmdbListItem({ id: 5, title: "X", poster_path: "javascript:alert(1)", genre_ids: [27] })!.poster).toBe("/posters/poster3.jpg");
+    expect(mapTmdbListItem({ id: 5, title: "X", poster_path: "javascript:alert(1)", genre_ids: [27] })!.poster).toBe("/posters/no-poster.svg");
   });
 });
 

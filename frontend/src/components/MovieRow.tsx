@@ -1,54 +1,84 @@
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import MovieCard from "./MovieCard";
 import type { Movie } from "@/data/movies";
 
-const MovieRow = ({ title, movies, id, href }: { title: string; movies: Movie[]; id?: string; href?: string }) => {
+interface MovieRowProps {
+  title: string;
+  movies: Movie[];
+  id?: string;
+  href?: string;
+  subtitle?: string;
+  /** 0..1 watched fraction per movie id. */
+  progress?: Record<string, number>;
+}
+
+const MovieRow = ({ title, movies, id, href, subtitle, progress }: MovieRowProps) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+
+  const updateEdges = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setEdges({ start: el.scrollLeft < 8, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 8 });
+  }, []);
+
+  useEffect(() => {
+    updateEdges();
+    window.addEventListener("resize", updateEdges);
+    return () => window.removeEventListener("resize", updateEdges);
+  }, [updateEdges, movies.length]);
 
   const scroll = (dir: "left" | "right") => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollBy({ left: dir === "left" ? -600 : 600, behavior: "smooth" });
-    }
+    const el = scrollRef.current;
+    if (el) el.scrollBy({ left: (dir === "left" ? -1 : 1) * el.clientWidth * 0.85, behavior: "smooth" });
   };
 
+  const arrow = "absolute top-0 bottom-10 z-10 w-12 hidden md:flex items-center justify-center transition-opacity";
+
   return (
-    <section id={id} className="py-6">
-      <div className="flex items-baseline justify-between gap-4 mb-4 px-6 md:px-12">
-        <h2 className="font-horror text-2xl md:text-3xl text-primary text-glow-red tracking-wider select-none hover:text-red-400 transition-colors duration-300">
-          {title}
-        </h2>
+    <section id={id} className="py-5 md:py-7" aria-label={title}>
+      <div className="flex items-end justify-between gap-4 mb-3 md:mb-4 px-4 md:px-12">
+        <div>
+          <h2 className="flex items-center gap-3 text-lg md:text-2xl font-semibold tracking-tight text-foreground">
+            <span className="h-5 md:h-6 w-1 rounded-full bg-primary shadow-[0_0_12px_rgba(220,38,38,0.8)]" aria-hidden />
+            {title}
+          </h2>
+          {subtitle && <p className="mt-1 ml-4 text-xs md:text-sm text-muted-foreground">{subtitle}</p>}
+        </div>
         {href && (
-          <Link to={href} className="text-xs uppercase tracking-widest text-muted-foreground hover:text-primary transition-colors whitespace-nowrap">
+          <Link to={href} className="text-xs font-medium uppercase tracking-widest text-muted-foreground hover:text-primary transition-colors whitespace-nowrap">
             See all
           </Link>
         )}
       </div>
       <div className="relative group/row">
-        {/* Scroll buttons */}
         <button
-          aria-label="Scroll left"
+          aria-label={`Scroll ${title} left`}
           onClick={() => scroll("left")}
-          className="absolute left-0 top-0 bottom-0 z-10 w-10 bg-gradient-to-r from-background to-transparent opacity-0 group-hover/row:opacity-100 transition-opacity flex items-center justify-center"
+          className={`${arrow} left-0 bg-gradient-to-r from-background to-transparent ${edges.start ? "opacity-0 pointer-events-none" : "opacity-0 group-hover/row:opacity-100"}`}
         >
-          <ChevronLeft className="text-foreground hover:text-primary transition-colors duration-200" />
+          <ChevronLeft size={28} className="text-foreground" />
         </button>
         <button
-          aria-label="Scroll right"
+          aria-label={`Scroll ${title} right`}
           onClick={() => scroll("right")}
-          className="absolute right-0 top-0 bottom-0 z-10 w-10 bg-gradient-to-l from-background to-transparent opacity-0 group-hover/row:opacity-100 transition-opacity flex items-center justify-center"
+          className={`${arrow} right-0 bg-gradient-to-l from-background to-transparent ${edges.end ? "opacity-0 pointer-events-none" : "opacity-0 group-hover/row:opacity-100"}`}
         >
-          <ChevronRight className="text-foreground hover:text-primary transition-colors duration-200" />
+          <ChevronRight size={28} className="text-foreground" />
         </button>
 
         <div
           ref={scrollRef}
-          className="flex gap-4 overflow-x-auto scrollbar-hide px-6 md:px-12 pb-2"
+          onScroll={updateEdges}
+          className="flex gap-3 md:gap-4 overflow-x-auto scroll-smooth snap-x scroll-px-4 md:scroll-px-12 px-4 md:px-12 pb-2 pt-1"
           style={{ scrollbarWidth: "none" }}
         >
-          {movies.map(movie => (
-            <MovieCard key={movie.id} movie={movie} />
+          {movies.map((movie) => (
+            <div key={movie.id} className="snap-start shrink-0">
+              <MovieCard movie={movie} progress={progress?.[movie.id]} />
+            </div>
           ))}
         </div>
       </div>

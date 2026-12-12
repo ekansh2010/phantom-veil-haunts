@@ -1,12 +1,11 @@
 import { isTmdbConfigured } from "../config/env.js";
-import { backupTrailerFor } from "../data/catalog.js";
 import { IMovie, Movie, WatchlistEntry } from "../models/index.js";
 import { HttpError } from "../utils/httpError.js";
 import { escapeRegex, generateId, paginate } from "../utils/helpers.js";
 import { logger } from "../utils/logger.js";
 import { fetchExternalMovie, syncExternalCatalog } from "./externalCatalog.service.js";
 import { PublicMovie, toPublicMovie, toPublicMovieSummary } from "./serializers.js";
-import { SUBGENRES, subgenreFilter } from "./tmdb/subgenres.js";
+import { browseFilterFor, SUBGENRES } from "./tmdb/subgenres.js";
 import { ensureTmdbDetails, searchTmdbAndStore } from "./tmdb/sync.service.js";
 
 export interface Category {
@@ -28,15 +27,29 @@ export type CatalogMode = "tmdb" | "fallback";
 export const getCatalogMode = async (): Promise<CatalogMode> =>
   isTmdbConfigured() && (await Movie.exists({ source: "tmdb", ...HORROR_ONLY })) ? "tmdb" : "fallback";
 
-/** Bundled + TVmaze rows (unchanged behaviour when TMDB isn't configured). Patterns are static. */
-const FALLBACK_ROWS: Array<{ key: string; title: string; genre?: RegExp; sort: SortSpec }> = [
-  { key: "trending", title: "Trending Horror", sort: { popularity: -1, rating: -1 } },
-  { key: "new", title: "New Nightmares", sort: { year: -1, rating: -1 } },
-  { key: "supernatural", title: "Supernatural Horror", genre: /supernatural|ghost|paranormal/i, sort: { rating: -1 } },
-  { key: "psychological", title: "Psychological Horror", genre: /psycholog|thriller|mystery/i, sort: { rating: -1 } },
-  { key: "classic", title: "Classic Horror", genre: /classic/i, sort: { rating: -1 } },
-  { key: "zombie", title: "Zombie Apocalypse", genre: /zombie/i, sort: { rating: -1 } },
-  { key: "haunted-house", title: "Haunted House", genre: /haunted|house/i, sort: { rating: -1 } },
+/**
+ * Titles listed in rows, browse, search and "similar". With TMDB: the TMDB library plus
+ * any bundled film not yet linked to its TMDB record. Without: the bundled full-length films
+ * and admin additions.
+ */
+export const visibleFilter = (mode: CatalogMode): Filter =>
+  mode === "tmdb"
+    ? { ...HORROR_ONLY, $or: [{ source: "tmdb" }, { source: "archive", linkedId: { $exists: false } }] }
+    : { ...HORROR_ONLY, source: { $in: ["archive", "admin"] } };
+
+/** Titles that can be watched in full right here. */
+export const PLAYABLE: Filter = { archiveFile: { $exists: true } };
+
+/** Rows for the bundled public-domain library (no TMDB). */
+const fallbackRows = (): Array<{ key: string; title: string; filter: Filter; sort: SortSpec }> => [
+  { key: "free", title: "Watch Free Tonight", filter: {}, sort: { popularity: -1 } },
+  { key: "supernatural", title: "Supernatural Horror", filter: { subgenres: "supernatural" }, sort: { popularity: -1 } },
+  { key: "zombie", title: "Night of the Undead", filter: { subgenres: "zombie" }, sort: { year: -1 } },
+  { key: "silent", title: "Silent Nightmares", filter: { year: { $lt: 1930 } }, sort: { year: 1 } },
+  { key: "haunted-house", title: "Haunted House", filter: { subgenres: "haunted-house" }, sort: { popularity: -1 } },
+  { key: "psychological", title: "Psychological Horror", filter: { subgenres: "psychological" }, sort: { popularity: -1 } },
+  { key: "drive-in", title: "Drive-in Creature Features", filter: { year: { $gte: 1950, $lt: 1966 } }, sort: { year: 1 } },
+  { key: "slasher", title: "Slasher", filter: { subgenres: "slasher" }, sort: { year: -1 } },
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -47,6 +60,7 @@ const POPULAR: SortSpec = { popularity: -1, tmdbPopularity: -1, rating: -1 };
 const tmdbRows = (now: Date): Array<{ key: string; title: string; filter: Filter; sort: SortSpec }> => {
   const today = isoDate(now);
   return [
+    { key: "free", title: "Full Movies, Free to Watch", filter: PLAYABLE, sort: { voteCount: -1, popularity: -1 } },
     { key: "trending", title: "Trending Horror", filter: {}, sort: POPULAR },
     { key: "new", title: "New Nightmares", filter: { releaseDate: { $gte: isoDate(new Date(now.getTime() - 180 * DAY_MS)), $lte: today } }, sort: POPULAR },
     { key: "top-rated", title: "Top Rated Terror", filter: { voteCount: { $gte: 300 } }, sort: { rating: -1, voteCount: -1 } },
@@ -60,16 +74,23 @@ const tmdbRows = (now: Date): Array<{ key: string; title: string; filter: Filter
   ];
 };
 
-const FALLBACK_ROW_SIZE = 10;
+const FALLBACK_ROW_SIZE = 20;
 const TMDB_ROW_SIZE = 20;
 
 export const getCategories = async (now: Date = new Date()): Promise<Category[]> => {
   await syncExternalCatalog();
   const mode = await getCatalogMode();
+  const visible = visibleFilter(mode);
   const defs: Array<{ key: string; title: string; filter: Filter; sort: SortSpec; size: number }> =
     mode === "tmdb"
-      ? tmdbRows(now).map((d) => ({ ...d, filter: { source: "tmdb", ...HORROR_ONLY, ...d.filter }, size: TMDB_ROW_SIZE }))
-      : FALLBACK_ROWS.map((d) => ({ key: d.key, title: d.title, filter: { ...HORROR_ONLY, ...(d.genre ? { genre: d.genre } : {}) }, sort: d.sort, size: FALLBACK_ROW_SIZE }));
+      ? tmdbRows(now).map((d) => ({
+          ...d,
+          // Ranked rows (trending, top rated, ...) compare TMDB numbers, so they list TMDB titles only;
+          // bundled films that are not linked yet still appear in the full-movie row, browse and search.
+          filter: { $and: [visible, d.key === "free" ? {} : { source: "tmdb" }, d.filter] },
+          size: TMDB_ROW_SIZE,
+        }))
+      : fallbackRows().map((d) => ({ ...d, filter: { $and: [visible, d.filter] }, size: FALLBACK_ROW_SIZE }));
 
   // A fixed number of bounded queries (one per row) in parallel, independent of catalog size.
   const rows = await Promise.all(
@@ -78,11 +99,16 @@ export const getCategories = async (now: Date = new Date()): Promise<Category[]>
       return { key: def.key, title: def.title, movies: movies.map(toPublicMovieSummary) };
     }),
   );
-  return rows.filter((r) => r.movies.length > 0);
+  // Sparse rows look broken; the bundled library is small enough that some sub-genres are.
+  return rows.filter((r) => r.movies.length >= (mode === "tmdb" ? 1 : 4));
 };
 
 export const getMovie = async (id: string): Promise<PublicMovie> => {
-  const stored = await Movie.findOne({ id }).lean<IMovie>();
+  let stored = await Movie.findOne({ id }).lean<IMovie>();
+  // A bundled film linked to TMDB is served from its richer TMDB record (same stream).
+  if (stored?.source === "archive" && stored.linkedId && (await getCatalogMode()) === "tmdb") {
+    stored = (await Movie.findOne({ id: stored.linkedId }).lean<IMovie>()) ?? stored;
+  }
   // Stored TMDB titles get videos/credits/providers lazily on first view (then cached).
   const movie = stored ? await ensureTmdbDetails(stored) : await fetchExternalMovie(id);
   if (!movie) throw HttpError.notFound("Movie not found");
@@ -93,11 +119,14 @@ export const getSimilar = async (id: string, limit = 8): Promise<PublicMovie[]> 
   const movie = await Movie.findOne({ id }, { genre: 1, subgenres: 1, source: 1 }).lean<Pick<IMovie, "genre" | "subgenres" | "source">>();
   if (!movie) throw HttpError.notFound("Movie not found");
 
-  const base: Filter = { id: { $ne: id }, ...HORROR_ONLY };
+  const visible = visibleFilter(await getCatalogMode());
+  const base: Filter = { $and: [visible, { id: { $ne: id } }] };
+  // "classic" only says "old"; prefer the more specific tags when there are any.
+  const tags = (movie.subgenres ?? []).filter((t) => t !== "classic");
   let similar: IMovie[] = [];
-  if (movie.source === "tmdb" && movie.subgenres?.length) {
-    // Same sub-genre first for TMDB titles (genre strings are too broad: they all say "Horror").
-    similar = await Movie.find({ ...base, source: "tmdb", subgenres: { $in: movie.subgenres } })
+  if (movie.subgenres?.length) {
+    // Same sub-genre first (genre strings are too broad: they all say "Horror").
+    similar = await Movie.find({ $and: [base, { subgenres: { $in: tags.length ? tags : movie.subgenres } }] })
       .sort({ ...POPULAR, id: 1 })
       .limit(limit)
       .lean<IMovie[]>();
@@ -107,13 +136,13 @@ export const getSimilar = async (id: string, limit = 8): Promise<PublicMovie[]> 
       .map((g) => g.trim())
       .filter(Boolean);
     const pattern = genres.length ? new RegExp(genres.map(escapeRegex).join("|"), "i") : null;
-    similar = pattern ? await Movie.find({ ...base, genre: pattern }).sort({ rating: -1, id: 1 }).limit(limit).lean<IMovie[]>() : [];
+    similar = pattern ? await Movie.find({ $and: [base, { genre: pattern }] }).sort({ rating: -1, id: 1 }).limit(limit).lean<IMovie[]>() : [];
   }
   if (similar.length < limit) {
     // Top up with the best-rated titles so the row is never empty.
     const exclude = [id, ...similar.map((m) => m.id)];
-    const extra = await Movie.find({ ...HORROR_ONLY, id: { $nin: exclude } })
-      .sort({ rating: -1, id: 1 })
+    const extra = await Movie.find({ $and: [visible, { id: { $nin: exclude } }] })
+      .sort({ ...POPULAR, id: 1 })
       .limit(limit - similar.length)
       .lean<IMovie[]>();
     similar.push(...extra);
@@ -121,19 +150,19 @@ export const getSimilar = async (id: string, limit = 8): Promise<PublicMovie[]> 
   return similar.map(toPublicMovieSummary);
 };
 
-const buildSearchFilter = (q: string, genre: string): Filter => {
-  const filter: Filter = { ...HORROR_ONLY };
+const buildSearchFilter = (q: string, genre: string, visible: Filter): Filter => {
+  const and: Filter[] = [visible];
   if (q) {
     const rx = new RegExp(escapeRegex(q), "i");
-    filter.$or = [{ title: rx }, { originalTitle: rx }, { description: rx }, { genre: rx }, { cast: rx }, { directors: rx }];
+    and.push({ $or: [{ title: rx }, { originalTitle: rx }, { description: rx }, { genre: rx }, { cast: rx }, { directors: rx }] });
   }
-  if (genre) filter.genre = new RegExp(escapeRegex(genre), "i");
-  return filter;
+  if (genre) and.push({ genre: new RegExp(escapeRegex(genre), "i") });
+  return { $and: and };
 };
 
 export const searchMovies = async (q: string, genre: string, page: number, limit: number) => {
-  const filter = buildSearchFilter(q, genre);
   const run = async () => {
+    const filter = buildSearchFilter(q, genre, visibleFilter(await getCatalogMode()));
     const { skip } = paginate(page, limit);
     return Promise.all([
       Movie.find(filter).sort({ popularity: -1, rating: -1, id: 1 }).skip(skip).limit(limit).lean<IMovie[]>(),
@@ -184,11 +213,10 @@ const MIN_VOTES_FOR_RATING = 50;
 
 export const browseMovies = async (query: BrowseQuery, now: Date = new Date()) => {
   const mode = await getCatalogMode();
-  const and: Filter[] = [HORROR_ONLY];
-  if (mode === "tmdb") and.push({ source: "tmdb" });
+  const and: Filter[] = [visibleFilter(mode)];
 
   if (query.subgenre) {
-    const f = subgenreFilter(query.subgenre);
+    const f = browseFilterFor(query.subgenre);
     if (f) and.push(f);
   }
   const year: Record<string, number> = {};
@@ -235,7 +263,6 @@ export const createMovie = async (input: MovieWriteInput & { title: string; year
     ...input,
     id: generateId("pv"),
     source: "admin",
-    trailer: input.trailer || backupTrailerFor(input.genre),
   });
   return toPublicMovie(movie.toObject());
 };

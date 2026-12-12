@@ -6,7 +6,6 @@ import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import MovieCard from "@/components/MovieCard";
-import { getMovieById } from "@/data/movies";
 import type { Movie } from "@/data/movies";
 
 const GENRES = ["Supernatural Horror", "Psychological Horror", "Zombie Apocalypse", "Haunted House", "Classic Horror"];
@@ -49,10 +48,8 @@ const Profile = () => {
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) {
-          // The API returns each entry with its movie resolved; fall back to the bundled catalog.
-          const movies = data
-            .map((w: { movie_id: string; movie: Movie | null }) => w.movie ?? getMovieById(w.movie_id))
-            .filter(Boolean) as Movie[];
+          // The API returns each entry with its movie resolved (null if it was removed from the library).
+          const movies = data.map((w: { movie: Movie | null }) => w.movie).filter(Boolean) as Movie[];
           setWatchlistMovies(movies);
         }
       })

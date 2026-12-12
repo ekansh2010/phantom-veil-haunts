@@ -1,228 +1,236 @@
-import { useState, useCallback, useEffect } from "react";
-import { useLocation, Link } from "react-router-dom";
-import { Play, Plus, Check, Star } from "lucide-react";
-import { useAuth } from "@/hooks/useAuth";
-import { useToast } from "@/hooks/use-toast";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Check, Clock, Info, Play, Plus, Star } from "lucide-react";
 import IntroScreen from "@/components/IntroScreen";
 import Navbar from "@/components/Navbar";
 import HeroGraveyard from "@/components/HeroGraveyard";
 import MovieRow from "@/components/MovieRow";
 import FogEffect from "@/components/FogEffect";
 import SiteFooter from "@/components/SiteFooter";
+import Theater, { type TheaterMode } from "@/components/Theater";
+import { NO_POSTER } from "@/components/MovieCard";
+import { useWatchlist } from "@/hooks/useWatchlist";
 import type { Movie } from "@/data/movies";
-import { browseHrefForRow, type Category } from "@/lib/movies";
+import { browseHrefForRow, playOptions, type Category } from "@/lib/movies";
+import { continueWatching, type WatchProgress } from "@/lib/watchProgress";
 
-// Inner Spotlight Billboard component
-const FeaturedSpotlight = ({ movie }: { movie: Movie }) => {
-  const [inWatchlist, setInWatchlist] = useState(false);
-  const { user, loading: authLoading } = useAuth();
-  const { toast } = useToast();
+const ROW_SUBTITLES: Record<string, string> = {
+  free: "Complete public-domain films. Press play, no sign-up.",
+  silent: "Expressionist shadows from the 1920s.",
+  "drive-in": "Atomic monsters and mad scientists from the 1950s and '60s.",
+};
 
-  useEffect(() => {
-    if (!user || !movie) return;
-    const token = localStorage.getItem("pv_auth_token");
-    if (!token) return;
-
-    fetch("/api/watchlist", {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          const found = data.some((w: { movie_id: string }) => w.movie_id === movie.id);
-          setInWatchlist(found);
-        }
-      })
-      .catch(err => console.error("Error fetching watchlist:", err));
-  }, [user, movie]);
-
-  const toggleWatchlist = async () => {
-    if (!movie || authLoading) return; // session check still running; the button is disabled meanwhile
-    if (!user) {
-      toast({ title: "Login required", description: "Sign in to add movies to your list.", variant: "destructive" });
-      return;
-    }
-    const token = localStorage.getItem("pv_auth_token");
-    if (!token) return;
-
-    try {
-      const response = await fetch("/api/watchlist", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ movie_id: movie.id })
-      });
-
-      const data = await response.json();
-      if (response.ok) {
-        setInWatchlist(data.inWatchlist);
-        toast({ title: data.message || (data.inWatchlist ? "Added to watchlist!" : "Removed from watchlist") });
-      } else {
-        toast({ title: "Error", description: data.error || "Failed to update watchlist", variant: "destructive" });
-      }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to update watchlist";
-      toast({ title: "Error", description: errorMessage, variant: "destructive" });
-    }
-  };
+/** Big billboard for one film, with Play wired straight to the player. */
+const Spotlight = ({ movie, onPlay }: { movie: Movie; onPlay: (mode: TheaterMode) => void }) => {
+  const watchlist = useWatchlist(movie.id);
+  const opts = playOptions(movie);
+  const runtime = movie.runtime ? `${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m` : movie.duration;
 
   return (
-    <div className="relative w-full rounded-2xl overflow-hidden mb-12 border border-red-950/30 bg-gradient-to-r from-deep-black via-deep-black/90 to-transparent p-6 md:p-12 min-h-[440px] flex flex-col justify-center shadow-[0_0_50px_rgba(0,0,0,0.85)]">
-      {/* Backdrop Image */}
-      <div className="absolute inset-0 z-0 select-none pointer-events-none">
-        <img
-          src={movie.poster}
-          alt={movie.title}
-          className="absolute right-0 top-0 w-full md:w-3/5 h-full object-cover opacity-35 md:opacity-40"
-        />
-        {/* Gradients to fade backdrop */}
-        <div className="absolute inset-0 bg-gradient-to-r from-deep-black via-deep-black/85 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-transparent to-transparent" />
-      </div>
+    <section aria-label="Featured film" className="relative mx-4 md:mx-12 mb-6 overflow-hidden rounded-2xl ring-1 ring-white/10 bg-deep-black shadow-[0_30px_80px_-30px_rgba(0,0,0,0.95)]">
+      <img
+        src={movie.backdrop || movie.poster || NO_POSTER}
+        alt=""
+        aria-hidden
+        className={`absolute inset-0 w-full h-full object-cover ${movie.backdrop ? "opacity-60" : "opacity-35 blur-xl scale-110"}`}
+      />
+      <div className="absolute inset-0 bg-gradient-to-r from-deep-black via-deep-black/85 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-transparent to-transparent" />
 
-      {/* Content */}
-      <div className="relative z-10 max-w-2xl flex flex-col items-start gap-4">
-        <span className="px-3 py-1 text-[10px] tracking-[0.25em] font-semibold text-primary uppercase border border-primary/50 bg-primary/5 rounded-full select-none animate-pulse">
-          Featured Haunt
-        </span>
-        <h2 className="font-horror text-4xl md:text-6xl text-foreground text-glow-red tracking-wider select-none leading-none">
-          {movie.title}
-        </h2>
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground mt-1">
-          <span className="flex items-center gap-1 text-primary">
-            <Star size={14} fill="currentColor" /> {movie.rating}
-          </span>
-          <span>{movie.duration}</span>
-          <span>{movie.year}</span>
-          <span className="px-2 py-0.5 border border-border rounded text-[10px] tracking-wide bg-muted/40 uppercase">
-            {movie.genre}
-          </span>
+      <div className="relative grid md:grid-cols-[1fr_auto] gap-8 items-center p-6 md:p-12 min-h-[420px]">
+        <div className="max-w-2xl">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-primary">{opts.film ? "Tonight's free feature" : "Featured"}</p>
+          <h2 className="mt-3 text-3xl md:text-5xl font-bold tracking-tight text-foreground leading-tight">{movie.title}</h2>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground/70">
+            {movie.rating > 0 && (
+              <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
+                <Star size={14} fill="currentColor" /> {movie.rating.toFixed(1)}
+              </span>
+            )}
+            <span>{movie.year}</span>
+            {runtime && (
+              <span className="inline-flex items-center gap-1">
+                <Clock size={13} /> {runtime}
+              </span>
+            )}
+            {movie.directors?.[0] && <span>Dir. {movie.directors[0]}</span>}
+          </div>
+          <p className="mt-4 text-foreground/80 leading-relaxed line-clamp-3">{movie.description}</p>
+          {movie.cast.length > 0 && <p className="mt-3 text-sm text-muted-foreground">Starring {movie.cast.slice(0, 3).join(", ")}</p>}
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            {opts.film || opts.trailer ? (
+              <button
+                onClick={() => onPlay(opts.film ? "film" : "trailer")}
+                className="btn-horror px-7 py-3 rounded-lg inline-flex items-center gap-2 font-semibold text-primary-foreground"
+              >
+                <Play size={17} className="fill-current" /> {opts.film ? "Watch now" : "Play trailer"}
+              </button>
+            ) : null}
+            <Link
+              to={`/movie/${movie.id}`}
+              className="px-6 py-3 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-foreground inline-flex items-center gap-2 transition-colors"
+            >
+              <Info size={17} /> Details
+            </Link>
+            <button
+              onClick={watchlist.toggle}
+              disabled={watchlist.disabled}
+              aria-pressed={watchlist.inList}
+              className="px-4 py-3 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-foreground inline-flex items-center gap-2 transition-colors disabled:opacity-60"
+              aria-label={watchlist.inList ? "Remove from My List" : "Add to My List"}
+            >
+              {watchlist.inList ? <Check size={17} className="text-primary" /> : <Plus size={17} />}
+            </button>
+          </div>
         </div>
-        <p className="text-foreground/80 leading-relaxed text-sm md:text-base mt-2">
-          {movie.description}
-        </p>
-        <div className="mt-2 text-xs">
-          <span className="text-muted-foreground uppercase tracking-wider text-[10px]">Starring Cast</span>
-          <p className="text-foreground/60 mt-0.5">{movie.cast.join(" · ")}</p>
-        </div>
-        <div className="flex flex-wrap gap-4 mt-4">
-          <Link
-            to={`/movie/${movie.id}`}
-            className="btn-horror px-8 py-3 rounded-lg flex items-center gap-2 font-horror text-base tracking-wider text-primary-foreground hover:scale-105 transition-transform"
-          >
-            <Play size={16} className="fill-current" /> Play Now
-          </Link>
-          <button
-            onClick={toggleWatchlist}
-            disabled={authLoading}
-            aria-busy={authLoading}
-            className="px-6 py-3 rounded-lg border border-red-950/40 bg-red-950/10 hover:bg-red-950/20 text-foreground flex items-center gap-2 transition-colors text-sm font-medium tracking-wide disabled:opacity-60 disabled:cursor-wait"
-          >
-            {inWatchlist ? <Check size={16} className="text-primary" /> : <Plus size={16} />}
-            {inWatchlist ? "In My List" : "My List"}
-          </button>
-        </div>
+        <img
+          src={movie.poster || NO_POSTER}
+          alt={`${movie.title} poster`}
+          className="hidden md:block w-56 lg:w-64 aspect-[2/3] object-cover rounded-xl ring-1 ring-white/10 shadow-[0_30px_60px_-20px_rgba(0,0,0,1)] rotate-2"
+        />
       </div>
-    </div>
+    </section>
   );
+};
+
+/** One pick per day from the top of the first row, so the billboard changes but isn't random per visit. */
+const pickFeatured = (categories: Category[]): Movie | undefined => {
+  const pool = categories[0]?.movies.filter((m) => m.stream).slice(0, 8) ?? [];
+  const list = pool.length ? pool : (categories[0]?.movies.slice(0, 8) ?? []);
+  if (!list.length) return undefined;
+  const day = Math.floor(Date.now() / 86_400_000);
+  return list[day % list.length];
 };
 
 const Index = () => {
   const [showIntro, setShowIntro] = useState(() => {
-    if (typeof window !== "undefined") {
+    try {
       return !sessionStorage.getItem("pv_intro_shown");
+    } catch {
+      return false;
     }
-    return true;
   });
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [playing, setPlaying] = useState<{ movie: Movie; mode: TheaterMode } | null>(null);
+  const [progress, setProgress] = useState<WatchProgress[]>(() => continueWatching());
   const { hash } = useLocation();
 
   const handleIntroComplete = useCallback(() => {
-    sessionStorage.setItem("pv_intro_shown", "true");
+    try {
+      sessionStorage.setItem("pv_intro_shown", "true");
+    } catch {
+      /* ignore */
+    }
     setShowIntro(false);
   }, []);
 
-  const scrollIntoMovies = () => {
-    const el = document.getElementById("movies-catalog");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
-  useEffect(() => {
+  const load = useCallback(() => {
+    setStatus("loading");
     fetch("/api/movies")
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          setCategories(data);
-        }
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.json();
       })
-      .catch(err => console.error("Error loading movies:", err))
-      .finally(() => setLoading(false));
+      .then((data) => {
+        setCategories(Array.isArray(data) ? data : []);
+        setStatus("ready");
+      })
+      .catch(() => setStatus("error"));
   }, []);
 
-  // Listen to hash changes and scroll to targets (e.g. #trending, #movies)
-  useEffect(() => {
-    if (hash) {
-      const targetId = hash.replace("#", "");
-      const actualId = targetId === "movies" ? "movies-catalog" : targetId;
-      const element = document.getElementById(actualId);
-      if (element) {
-        setTimeout(() => {
-          element.scrollIntoView({ behavior: "smooth" });
-        }, 200);
-      }
-    }
-  }, [hash, loading]);
+  useEffect(load, [load]);
 
-  // Select the featured movie (usually "The Whisper" or the first trending item)
-  const featuredMovie = categories[0]?.movies?.find(m => m.id === "3") || categories[0]?.movies[0];
+  useEffect(() => {
+    const refresh = () => setProgress(continueWatching());
+    window.addEventListener("pv:progress", refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener("pv:progress", refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  // Deep links such as /#movies or /#free scroll to that section once rows are in.
+  useEffect(() => {
+    if (!hash || status !== "ready") return;
+    const target = hash.slice(1) === "movies" ? "movies-catalog" : hash.slice(1);
+    const t = setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth" }), 150);
+    return () => clearTimeout(t);
+  }, [hash, status]);
+
+  const featured = useMemo(() => pickFeatured(categories), [categories]);
+
+  // Continue watching: titles in the catalog the viewer has started (summaries come from the rows).
+  const byId = useMemo(() => new Map(categories.flatMap((c) => c.movies).map((m) => [m.id, m])), [categories]);
+  const continueRow = progress
+    .map((p) => byId.get(p.id) ?? ({ id: p.id, title: p.title, poster: p.poster, rating: 0, duration: "", year: 0, description: "", genre: "", cast: [] } as Movie))
+    .slice(0, 12);
+  const progressMap = Object.fromEntries(progress.map((p) => [p.id, p.time / p.duration]));
 
   return (
     <>
       {showIntro && <IntroScreen onComplete={handleIntroComplete} />}
       <div className="min-h-screen bg-background">
         <Navbar />
-        <HeroGraveyard onEnterHorror={scrollIntoMovies} />
-        
-        {loading ? (
-          <div className="relative z-10 -mt-20 py-20 text-center">
-            <div className="inline-block w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-muted-foreground mt-4 font-horror text-sm tracking-widest animate-pulse">Summoning categories...</p>
-          </div>
-        ) : (
-          <div id="movies-catalog" className="relative z-10 overflow-x-clip -mt-20 bg-gradient-to-b from-transparent via-deep-black/60 to-black/95 py-10 px-4 md:px-8 border-t border-red-950/20">
-            {/* Ambient blood red glow in the background of the catalog */}
-            <div className="absolute top-10 left-1/4 w-96 h-96 bg-red-950/15 rounded-full filter blur-[100px] pointer-events-none" />
-            <div className="absolute bottom-10 right-1/4 w-96 h-96 bg-red-950/10 rounded-full filter blur-[100px] pointer-events-none" />
-            
-            {/* Featured Spotlight Banner */}
-            {featuredMovie && <FeaturedSpotlight movie={featuredMovie} />}
+        <HeroGraveyard onEnterHorror={() => document.getElementById("movies-catalog")?.scrollIntoView({ behavior: "smooth" })} />
 
-            {/* Catalog Movie Rows */}
-            {categories.map(cat => {
-              const isTrending = cat.title.toLowerCase().includes("trending");
-              return (
-                <MovieRow 
-                  key={cat.title} 
-                  title={cat.title} 
-                  movies={cat.movies} 
-                  id={isTrending ? "trending" : undefined}
+        <div id="movies-catalog" className="relative z-10 overflow-x-clip -mt-20 pt-10 pb-8 bg-gradient-to-b from-transparent via-deep-black/70 to-background">
+          <div className="pointer-events-none absolute top-10 left-1/4 w-96 h-96 bg-red-950/15 rounded-full blur-[100px]" />
+
+          {status === "loading" && (
+            <div className="px-4 md:px-12 space-y-10" aria-busy="true" aria-label="Loading films">
+              <div className="h-[420px] rounded-2xl bg-muted/30 animate-pulse" />
+              {[0, 1].map((r) => (
+                <div key={r}>
+                  <div className="h-6 w-56 rounded bg-muted/40 mb-4 animate-pulse" />
+                  <div className="flex gap-4 overflow-hidden">
+                    {Array.from({ length: 7 }, (_, i) => (
+                      <div key={i} className="w-[170px] flex-shrink-0 aspect-[2/3] rounded-lg bg-muted/30 animate-pulse" />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {status === "error" && (
+            <div className="mx-4 md:mx-12 rounded-xl border border-white/10 bg-muted/20 p-10 text-center">
+              <p className="text-foreground font-medium">We couldn't load the library.</p>
+              <p className="text-sm text-muted-foreground mt-1">Check your connection and try again.</p>
+              <button onClick={load} className="btn-horror mt-5 px-5 py-2.5 rounded-lg text-sm font-semibold text-primary-foreground">
+                Try again
+              </button>
+            </div>
+          )}
+
+          {status === "ready" && (
+            <>
+              {featured && <Spotlight movie={featured} onPlay={(mode) => setPlaying({ movie: featured, mode })} />}
+
+              {continueRow.length > 0 && (
+                <MovieRow id="continue" title="Continue watching" subtitle="Saved on this device." movies={continueRow} progress={progressMap} />
+              )}
+
+              {categories.map((cat) => (
+                <MovieRow
+                  key={cat.key ?? cat.title}
+                  id={cat.key}
+                  title={cat.title}
+                  subtitle={cat.key ? ROW_SUBTITLES[cat.key] : undefined}
+                  movies={cat.movies}
                   href={browseHrefForRow(cat.key)}
                 />
-              );
-            })}
-          </div>
-        )}
+              ))}
+            </>
+          )}
+        </div>
 
         <SiteFooter />
         <FogEffect />
       </div>
+      {playing && <Theater movie={playing.movie} mode={playing.mode} onClose={() => setPlaying(null)} />}
     </>
   );
 };

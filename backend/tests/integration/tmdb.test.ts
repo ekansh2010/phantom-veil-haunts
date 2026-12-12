@@ -90,7 +90,7 @@ describe("TMDB library (configured)", () => {
     expect(await Movie.exists({ id: "tmdb-493922" })).not.toBeNull();
   });
 
-  it("serves TMDB rows once titles are imported, hiding bundled titles", async () => {
+  it("serves TMDB rows once titles are imported, alongside bundled films not yet linked", async () => {
     await seedCatalog();
     await runTmdbSync({ mode: "daily" });
     const res = await api().get("/api/movies");
@@ -98,12 +98,17 @@ describe("TMDB library (configured)", () => {
     const keys = res.body.map((c: { key: string }) => c.key);
     expect(keys).toEqual(expect.arrayContaining(["trending", "top-rated", "supernatural", "slasher", "classic"]));
     const ids = res.body.flatMap((c: { movies: Array<{ id: string }> }) => c.movies.map((m) => m.id));
-    expect(ids.every((id: string) => id.startsWith("tmdb-"))).toBe(true);
+    expect(ids.every((id: string) => id.startsWith("tmdb-") || id.startsWith("pd-"))).toBe(true);
+    const trending = res.body.find((c: { key: string }) => c.key === "trending");
+    expect(trending.movies[0].id).toMatch(/^tmdb-/);
+    // Full movies get their own row; titles with votes rank first in "classic".
+    expect(res.body[0].key).toBe("free");
+    expect(res.body[0].movies.every((m: { stream?: unknown }) => m.stream)).toBe(true);
     const classic = res.body.find((c: { key: string }) => c.key === "classic");
-    expect(classic.movies.map((m: { id: string }) => m.id)).toEqual(["tmdb-948"]);
+    expect(classic.movies[0].id).toBe("tmdb-948");
     // List payloads stay light.
     expect(res.body[0].movies[0]).not.toHaveProperty("providers");
-    expect(res.body[0].movies.find((m: { id: string }) => m.id === "tmdb-493922")).toHaveProperty("backdrop");
+    expect(trending.movies.find((m: { id: string }) => m.id === "tmdb-493922")).toHaveProperty("backdrop");
   });
 
   it("fetches details lazily on first view, caches them, and keeps watchlists working", async () => {
@@ -204,11 +209,11 @@ describe("TMDB library (configured)", () => {
   it("existing watchlist entries for bundled titles keep resolving in TMDB mode", async () => {
     await seedCatalog();
     const u = await registerUser();
-    await WatchlistEntry.create({ userId: u.user.id, movieId: "3" });
+    await WatchlistEntry.create({ userId: u.user.id, movieId: "pd-carnival-of-souls" });
     await runTmdbSync({ mode: "daily" });
     const list = await api().get("/api/watchlist").set(auth(u.token));
-    expect(list.body[0].movie).toMatchObject({ id: "3", title: "The Whisper" });
-    expect((await api().get("/api/movies/3")).status).toBe(200);
+    expect(list.body[0].movie).toMatchObject({ id: "pd-carnival-of-souls", title: "Carnival of Souls" });
+    expect((await api().get("/api/movies/pd-carnival-of-souls")).status).toBe(200);
   });
 });
 
@@ -232,16 +237,20 @@ describe("TMDB not configured (fallback)", () => {
   it("rows, search, detail and browse keep working from the bundled catalog", async () => {
     await seedCatalog();
     const rows = await api().get("/api/movies");
-    expect(rows.body[0]).toMatchObject({ key: "trending", title: "Trending Horror" });
+    expect(rows.body[0]).toMatchObject({ key: "free", title: "Watch Free Tonight" });
     expect((await api().get("/api/movies/search").query({ q: "zzz-nothing" })).body.total).toBe(0);
     expect((await api().get("/api/movies/tmdb-493922")).status).toBe(404);
     const zombie = await api().get("/api/movies/browse").query({ subgenre: "zombie" });
-    expect(zombie.body.items.map((m: { id: string }) => m.id)).toEqual(["4"]);
+    expect(zombie.body.items).toHaveLength(6);
     expect(zombie.body.source).toBe("fallback");
-    const newest = await api().get("/api/movies/browse").query({ sort: "newest", minRating: 8.6 });
-    expect(newest.body.items.map((m: { id: string }) => m.id)).toEqual(["3", "5"]);
-    const decade = await api().get("/api/movies/browse").query({ decade: 2020, sort: "title", page: 2, limit: 5 });
+    const newest = await api().get("/api/movies/browse").query({ sort: "newest", limit: 2 });
+    expect(newest.body.items.map((m: { id: string }) => m.id)).toEqual(["pd-messiah-of-evil", "pd-horror-express"]);
+    const decade = await api().get("/api/movies/browse").query({ decade: 1920, sort: "title", page: 2, limit: 5 });
     expect(decade.body).toMatchObject({ total: 8, page: 2, totalPages: 2 });
+    const free = await api().get("/api/movies/browse").query({ subgenre: "free", limit: 50 });
+    expect(free.body.total).toBe(36);
+    const silent = await api().get("/api/movies/browse").query({ subgenre: "silent" });
+    expect(silent.body.items.every((m: { year: number }) => m.year < 1930)).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
     const meta = await api().get("/api/movies/meta");
     expect(meta.body).toMatchObject({ source: "fallback", tmdbConfigured: false });
@@ -257,6 +266,6 @@ describe("TMDB not configured (fallback)", () => {
 
   it("health reports TMDB as not configured", async () => {
     const res = await api().get("/api/health");
-    expect(res.body).toMatchObject({ tmdb: "not configured", catalog: "bundled+tvmaze" });
+    expect(res.body).toMatchObject({ tmdb: "not configured", catalog: "public-domain" });
   });
 });

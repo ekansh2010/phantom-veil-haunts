@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { backupTrailerFor } from "../../src/data/catalog";
 import { toPublicMovie, toPublicUser } from "../../src/services/serializers";
 import { HttpError } from "../../src/utils/httpError";
 import { escapeRegex, generateId, generateToken, hashToken, paginate } from "../../src/utils/helpers";
@@ -38,11 +37,6 @@ describe("helpers", () => {
     expect(HttpError.unavailable().status).toBe(503);
   });
 
-  it("backupTrailerFor picks a clip by genre", () => {
-    expect(backupTrailerFor("Zombie Apocalypse")).toMatch(/41622/);
-    expect(backupTrailerFor("Haunted House")).toMatch(/41620/);
-    expect(backupTrailerFor()).toMatch(/41621/);
-  });
 });
 
 describe("serializers", () => {

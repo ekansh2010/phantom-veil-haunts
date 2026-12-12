@@ -1,5 +1,6 @@
 import type { IMovie, IUser } from "../models/index.js";
 import { normalizeTrailerUrl } from "../data/catalog.js";
+import { archivePageUrl, archiveStreamUrl } from "../data/publicDomain.js";
 
 export interface PublicUser {
   id: string;
@@ -20,6 +21,16 @@ export const toPublicUser = (u: Pick<IUser, "id" | "email" | "username" | "role"
   avatar_url: u.avatarUrl ?? "",
   created_at: new Date(u.createdAt).toISOString(),
 });
+
+/** A legal, full-length stream of the film. */
+export interface PublicStream {
+  url: string;
+  /** Page crediting the host (and offering downloads). */
+  page: string;
+  provider: "Internet Archive";
+  /** Minutes, when known. */
+  runtime?: number;
+}
 
 export interface PublicMovie {
   id: string;
@@ -52,6 +63,7 @@ export interface PublicMovie {
   castDetails?: IMovie["castDetails"];
   keywords?: string[];
   providers?: IMovie["providers"];
+  stream?: PublicStream;
 }
 
 const OPTIONAL_FIELDS = [
@@ -95,6 +107,9 @@ export const toPublicMovie = (m: IMovie, options: { detail?: boolean } = {}): Pu
   const extra = out as unknown as Record<string, unknown>;
   for (const f of OPTIONAL_FIELDS) if (isPresent(m[f])) extra[f] = m[f];
   if (options.detail) for (const f of DETAIL_FIELDS) if (isPresent(m[f])) extra[f] = m[f];
+  if (m.archiveId && m.archiveFile) {
+    out.stream = { url: archiveStreamUrl(m.archiveId, m.archiveFile), page: archivePageUrl(m.archiveId), provider: "Internet Archive", ...(m.runtime ? { runtime: m.runtime } : {}) };
+  }
   return out;
 };
 

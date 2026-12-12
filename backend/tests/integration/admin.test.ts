@@ -30,15 +30,15 @@ describe("admin endpoints", () => {
     const admin = await registerAdmin();
     const a = await registerUser();
     const b = await registerUser();
-    await api().put("/api/watchlist/3").set(auth(a.token));
-    await api().put("/api/watchlist/3").set(auth(b.token));
-    await api().put("/api/watchlist/1").set(auth(a.token));
+    await api().put("/api/watchlist/pd-carnival-of-souls").set(auth(a.token));
+    await api().put("/api/watchlist/pd-carnival-of-souls").set(auth(b.token));
+    await api().put("/api/watchlist/pd-nosferatu").set(auth(a.token));
 
     const res = await api().get("/api/admin/stats").set(auth(admin.token));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ users: 3, admins: 1, movies: 8, watchlistEntries: 3 });
-    expect(res.body.mostWatchlisted[0]).toMatchObject({ movie_id: "3", count: 2, movie: { title: "The Whisper" } });
-    expect(res.body.mostWatchlisted[1]).toMatchObject({ movie_id: "1", count: 1 });
+    expect(res.body).toMatchObject({ users: 3, admins: 1, movies: 36, watchlistEntries: 3 });
+    expect(res.body.mostWatchlisted[0]).toMatchObject({ movie_id: "pd-carnival-of-souls", count: 2, movie: { title: "Carnival of Souls" } });
+    expect(res.body.mostWatchlisted[1]).toMatchObject({ movie_id: "pd-nosferatu", count: 1 });
   });
 
   it("GET /users paginates and searches (regex-safe)", async () => {
@@ -83,7 +83,7 @@ describe("admin endpoints", () => {
     await seedCatalog();
     const admin = await registerAdmin();
     const u = await registerUser();
-    await api().put("/api/watchlist/1").set(auth(u.token));
+    await api().put("/api/watchlist/pd-nosferatu").set(auth(u.token));
     expect((await api().delete(`/api/admin/users/${u.user.id}`).set(auth(admin.token))).status).toBe(204);
     expect(await User.exists({ id: u.user.id })).toBeNull();
     expect(await WatchlistEntry.countDocuments({ userId: u.user.id })).toBe(0);

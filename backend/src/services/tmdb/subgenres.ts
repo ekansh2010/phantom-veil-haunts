@@ -54,3 +54,14 @@ export const subgenreFilter = (key: string): Record<string, unknown> | null => {
   if (def.beforeYear) or.push({ year: { $lt: def.beforeYear } });
   return { $or: or };
 };
+
+/** Browse-only collections that are not TMDB sub-genres. */
+const COLLECTIONS: Record<string, { label: string; filter: Record<string, unknown> }> = {
+  free: { label: "Full movies (free)", filter: { archiveFile: { $exists: true } } },
+  silent: { label: "Silent era (pre-1930)", filter: { year: { $lt: 1930 } } },
+};
+
+export const BROWSE_FILTER_KEYS = [...SUBGENRE_KEYS, ...Object.keys(COLLECTIONS)] as [string, ...string[]];
+
+/** Filter for a browse "subgenre" value: a real sub-genre or one of the collections above. */
+export const browseFilterFor = (key: string): Record<string, unknown> | null => COLLECTIONS[key]?.filter ?? subgenreFilter(key);

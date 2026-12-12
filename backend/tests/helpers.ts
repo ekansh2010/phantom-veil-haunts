@@ -38,8 +38,11 @@ export const registerAdmin = async (): Promise<TestUser> => {
 
 export const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-/** Inserts the original 8-title catalog. */
-export const seedCatalog = () => Movie.insertMany(SEED_MOVIES);
+/** Replaces the catalog with the bundled public-domain films (connectDb may already have seeded them). */
+export const seedCatalog = async () => {
+  await Movie.deleteMany({});
+  return Movie.insertMany(SEED_MOVIES);
+};
 
 /** Extracts the raw token from the last captured reset email. */
 export const lastResetToken = (): string => {

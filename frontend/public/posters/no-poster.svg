@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" role="img" aria-label="No poster">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#2a0b0b"/>
+      <stop offset="1" stop-color="#0b0b0c"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="600" fill="url(#g)"/>
+  <rect x="14" y="14" width="372" height="572" fill="none" stroke="#3a1414" stroke-width="2"/>
+  <g fill="none" stroke="#7f1d1d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".8">
+    <rect x="140" y="230" width="120" height="90" rx="10"/>
+    <path d="M140 250h120M170 230l-12 20M210 230l-12 20M250 230l-12 20"/>
+  </g>
+  <text x="200" y="380" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="20" letter-spacing="6" fill="#8a8a8a">NO POSTER</text>
+</svg>

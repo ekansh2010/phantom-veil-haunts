@@ -1,329 +1,341 @@
-import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Play, Plus, Check, Star, Clock, Calendar, X, Film } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Check, Clock, Download, ExternalLink, Film, Play, Plus, Star, Tv } from "lucide-react";
 import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
-import { useAuth } from "@/hooks/useAuth";
-import { useToast } from "@/hooks/use-toast";
 import Navbar from "@/components/Navbar";
 import MovieRow from "@/components/MovieRow";
 import SiteFooter from "@/components/SiteFooter";
 import WhereToWatch from "@/components/WhereToWatch";
-import { formatVotes, youtubeEmbedUrl } from "@/lib/movies";
+import Theater, { type TheaterMode } from "@/components/Theater";
+import { NO_POSTER } from "@/components/MovieCard";
+import { useWatchlist } from "@/hooks/useWatchlist";
+import { formatVotes, playOptions } from "@/lib/movies";
+import { formatClock, getProgress, isFinished } from "@/lib/watchProgress";
 import type { Movie } from "@/data/movies";
 
-const getVidkingEmbedUrl = (movie: Movie) => {
-  const color = "d41515"; // Phantom Veil's brand color
-  const identifier = movie.imdbId || movie.id;
-  const isTv = movie.mediaType === "tv";
-
-  if (isTv) {
-    return `https://www.vidking.net/embed/tv/${identifier}/1/1?color=${color}&autoPlay=true&episodeSelector=true&nextEpisode=true`;
-  }
-  return `https://www.vidking.net/embed/movie/${identifier}?color=${color}&autoPlay=true`;
+const usePageTitle = (title?: string) => {
+  useEffect(() => {
+    if (!title) return;
+    const prev = document.title;
+    document.title = `${title} · Phantom Veil`;
+    return () => {
+      document.title = prev;
+    };
+  }, [title]);
 };
-
-const SEED_IDS = new Set(["1", "2", "3", "4", "5", "6", "7", "8"]);
 
 const MovieDetail = () => {
   const { id } = useParams();
-  const { user, loading: authLoading } = useAuth();
-  const { toast } = useToast();
+  const navigate = useNavigate();
+  const [search, setSearch] = useSearchParams();
   const [movie, setMovie] = useState<Movie | null>(null);
-  const [similarMovies, setSimilarMovies] = useState<Movie[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [inWatchlist, setInWatchlist] = useState(false);
-  const [player, setPlayer] = useState<"play" | "trailer" | null>(null);
+  const [similar, setSimilar] = useState<Movie[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "missing" | "error">("loading");
+  const [player, setPlayer] = useState<TheaterMode | null>(null);
+  const [progressTick, setProgressTick] = useState(0);
+  const watchlist = useWatchlist(movie?.id);
+  usePageTitle(movie?.title);
 
   useEffect(() => {
     if (!id) return;
-    setLoading(true);
+    let cancelled = false;
+    setStatus("loading");
     setPlayer(null);
-    fetch(`/api/movies/${id}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data && !data.error) {
-          setMovie(data);
-        } else {
-          setMovie(null);
+    setSimilar([]);
+    fetch(`/api/movies/${encodeURIComponent(id)}`)
+      .then(async (res) => {
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as Movie;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        if (!data) return setStatus("missing");
+        // Bundled films linked to TMDB are served under their TMDB id: keep one canonical URL.
+        if (data.id !== id) {
+          navigate(`/movie/${data.id}${window.location.search}`, { replace: true });
+          return;
         }
+        setMovie(data);
+        setStatus("ready");
       })
-      .catch(err => {
-        console.error("Error loading movie detail:", err);
-        setMovie(null);
-      })
-      .finally(() => setLoading(false));
+      .catch(() => !cancelled && setStatus("error"));
 
-    fetch(`/api/movies/${id}/similar`)
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          setSimilarMovies(data);
-        }
-      })
-      .catch(err => console.error("Error loading recommendations:", err));
-  }, [id]);
+    fetch(`/api/movies/${encodeURIComponent(id)}/similar`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => !cancelled && Array.isArray(data) && setSimilar(data))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, navigate]);
+
+  // /movie/:id?play=1 opens the player straight away (used by "Play" buttons elsewhere).
+  useEffect(() => {
+    if (!movie || !search.get("play")) return;
+    const opts = playOptions(movie);
+    if (opts.film) setPlayer("film");
+    else if (opts.trailer) setPlayer("trailer");
+    const next = new URLSearchParams(search);
+    next.delete("play");
+    setSearch(next, { replace: true });
+  }, [movie, search, setSearch]);
 
   useEffect(() => {
-    if (!user || !id) return;
-    const token = localStorage.getItem("pv_auth_token");
-    if (!token) return;
+    const onProgress = () => setProgressTick((t) => t + 1);
+    window.addEventListener("pv:progress", onProgress);
+    return () => window.removeEventListener("pv:progress", onProgress);
+  }, []);
 
-    fetch("/api/watchlist", {
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          const found = data.some((w: { movie_id: string }) => w.movie_id === id);
-          setInWatchlist(found);
-        }
-      })
-      .catch(err => console.error("Error fetching watchlist:", err));
-  }, [user, id]);
-
-  const toggleWatchlist = async () => {
-    if (authLoading) return; // session check still running; the button is disabled meanwhile
-    if (!user) {
-      toast({ title: "Login required", description: "Sign in to add movies to your list.", variant: "destructive" });
-      return;
-    }
-    const token = localStorage.getItem("pv_auth_token");
-    if (!token) return;
-
-    try {
-      const response = await fetch("/api/watchlist", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ movie_id: id })
-      });
-
-      const data = await response.json();
-      if (response.ok) {
-        setInWatchlist(data.inWatchlist);
-        toast({ title: data.message || (data.inWatchlist ? "Added to watchlist!" : "Removed from watchlist") });
-      } else {
-        toast({ title: "Error", description: data.error || "Failed to update watchlist", variant: "destructive" });
-      }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to update watchlist";
-      toast({ title: "Error", description: errorMessage, variant: "destructive" });
-    }
-  };
-
-  if (loading) {
+  if (status === "loading") {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-muted-foreground mt-4 font-horror text-sm tracking-widest">Entering the void...</p>
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <div className="relative min-h-[78vh] flex items-end px-4 md:px-16 pb-12 pt-28">
+          <div className="flex gap-10 items-end w-full animate-pulse">
+            <div className="hidden md:block w-60 aspect-[2/3] rounded-xl bg-muted/60" />
+            <div className="flex-1 max-w-2xl space-y-4">
+              <div className="h-4 w-40 rounded bg-muted/60" />
+              <div className="h-12 w-3/4 rounded bg-muted/60" />
+              <div className="h-4 w-1/2 rounded bg-muted/60" />
+              <div className="h-20 w-full rounded bg-muted/40" />
+              <div className="h-12 w-72 rounded bg-muted/60" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
-  if (!movie) {
+  if (status !== "ready" || !movie) {
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
-        <p className="text-muted-foreground font-horror">The nightmare was not found.</p>
-        <Link to="/" className="text-primary hover:underline text-sm flex items-center gap-2">
-          <ArrowLeft size={16} /> Return to Graveyard
-        </Link>
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <div className="min-h-[80vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+          <p className="font-horror text-4xl text-primary text-glow-red">{status === "missing" ? "Lost in the fog" : "The veil is thick tonight"}</p>
+          <p className="text-muted-foreground max-w-md">
+            {status === "missing" ? "We couldn't find that film. It may have been removed from the library." : "We couldn't load this film. Check your connection and try again."}
+          </p>
+          <div className="flex gap-3 mt-2">
+            {status === "error" && (
+              <button onClick={() => window.location.reload()} className="btn-horror px-5 py-2.5 rounded-lg text-sm font-medium text-primary-foreground">
+                Try again
+              </button>
+            )}
+            <Link to="/browse" className="px-5 py-2.5 rounded-lg border border-border text-sm hover:bg-muted transition-colors">
+              Browse the library
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
 
-  const isSeed = SEED_IDS.has(movie.id);
-  const heroImage = movie.backdrop || movie.poster;
+  const opts = playOptions(movie);
+  void progressTick; // re-read progress when the player saves it
+  const saved = opts.film ? getProgress(movie.id) : null;
+  const resume = saved && saved.time > 30 && !isFinished(saved) ? saved : null;
+  const heroImage = movie.backdrop || movie.poster || NO_POSTER;
   const genreChips = movie.genres?.length ? movie.genres : movie.genre.split(",").map((g) => g.trim()).filter(Boolean);
-  const releaseLabel = movie.releaseDate
-    ? new Date(`${movie.releaseDate}T00:00:00Z`).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
-    : String(movie.year);
+  const runtime = movie.runtime ? `${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m` : movie.duration;
+  const providers = movie.providers;
+  const hasProviders = Boolean(providers && (["flatrate", "free", "ads", "rent", "buy"] as const).some((k) => providers[k]?.length));
+  const trailerSearch = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} ${movie.year} official trailer`)}`;
+
+  const primary = opts.film ? (
+    <button
+      onClick={() => setPlayer("film")}
+      className="btn-horror px-7 py-3.5 rounded-lg inline-flex items-center gap-2.5 font-semibold text-primary-foreground"
+    >
+      <Play size={18} className="fill-current" />
+      {resume ? `Resume · ${formatClock(resume.duration - resume.time)} left` : "Watch full movie"}
+    </button>
+  ) : opts.trailer ? (
+    <button onClick={() => setPlayer("trailer")} className="btn-horror px-7 py-3.5 rounded-lg inline-flex items-center gap-2.5 font-semibold text-primary-foreground">
+      <Play size={18} className="fill-current" /> Play trailer
+    </button>
+  ) : hasProviders ? (
+    <a href="#where-to-watch" className="btn-horror px-7 py-3.5 rounded-lg inline-flex items-center gap-2.5 font-semibold text-primary-foreground">
+      <Tv size={18} /> Where to watch
+    </a>
+  ) : (
+    <a href={trailerSearch} target="_blank" rel="noopener noreferrer" className="btn-horror px-7 py-3.5 rounded-lg inline-flex items-center gap-2.5 font-semibold text-primary-foreground">
+      <Play size={18} className="fill-current" /> Find the trailer <ExternalLink size={14} />
+    </a>
+  );
 
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
       {/* Hero */}
-      <div className="relative min-h-[70vh] overflow-hidden flex items-end">
-        <img src={heroImage} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-background/30" />
-        <div className="absolute inset-0 bg-gradient-to-r from-background/80 to-transparent" />
+      <header className="relative min-h-[82vh] flex items-end overflow-hidden">
+        <img
+          src={heroImage}
+          alt=""
+          aria-hidden
+          className={`absolute inset-0 w-full h-full object-cover ${movie.backdrop ? "opacity-70" : "opacity-40 blur-2xl scale-110"}`}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/75 to-background/20" />
+        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/60 to-transparent" />
 
-        <div className="relative w-full p-6 pt-28 md:p-16 md:pt-32 z-10 flex gap-10 items-end">
-          {movie.backdrop && (
-            <img
-              src={movie.poster}
-              alt={`${movie.title} poster`}
-              className="hidden md:block w-48 lg:w-56 rounded-lg border border-red-950/40 shadow-[0_0_40px_rgba(0,0,0,0.8)]"
-            />
-          )}
+        <div className="relative z-10 w-full px-4 md:px-16 pt-28 pb-12 flex flex-col md:flex-row gap-8 md:gap-12 md:items-end">
+          <motion.img
+            src={movie.poster || NO_POSTER}
+            alt={`${movie.title} poster`}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-40 md:w-60 lg:w-64 aspect-[2/3] object-cover rounded-xl ring-1 ring-white/10 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.95)]"
+            onError={(e) => {
+              if (!e.currentTarget.src.endsWith(NO_POSTER)) e.currentTarget.src = NO_POSTER;
+            }}
+          />
           <div className="max-w-3xl">
-            <Link to="/" className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground mb-6 transition-colors">
-              <ArrowLeft size={18} /> Back
-            </Link>
+            <button onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-5 transition-colors">
+              <ArrowLeft size={16} /> Back
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              {opts.film && (
+                <span className="rounded bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary-foreground">Full movie · Free</span>
+              )}
+              {movie.certification && <span className="rounded border border-foreground/40 px-1.5 py-0.5 text-[10px] font-semibold text-foreground/80">{movie.certification}</span>}
+            </div>
 
             <motion.h1
-              className="font-horror text-4xl md:text-7xl text-foreground text-glow-moon tracking-wider"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.05 }}
+              className="text-4xl md:text-6xl font-bold tracking-tight text-foreground leading-[1.05]"
             >
               {movie.title}
             </motion.h1>
-            {movie.originalTitle && movie.originalTitle !== movie.title && (
-              <p className="text-sm text-muted-foreground mt-1 italic">{movie.originalTitle}</p>
-            )}
-            {movie.tagline && <p className="mt-3 text-primary/90 italic tracking-wide">&ldquo;{movie.tagline}&rdquo;</p>}
+            {movie.originalTitle && movie.originalTitle !== movie.title && <p className="text-sm text-muted-foreground mt-2 italic">{movie.originalTitle}</p>}
+            {movie.tagline && <p className="mt-3 text-primary/90 italic">&ldquo;{movie.tagline}&rdquo;</p>}
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1 text-primary">
-                <Star size={16} fill="currentColor" /> {movie.rating}
-                {movie.voteCount ? <span className="text-xs text-muted-foreground ml-1">({formatVotes(movie.voteCount)} votes)</span> : null}
-              </span>
-              {movie.duration && (
-                <span className="flex items-center gap-1">
-                  <Clock size={14} /> {movie.duration}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-sm text-foreground/75">
+              {movie.rating > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-amber-300 font-semibold">
+                  <Star size={15} fill="currentColor" /> {movie.rating.toFixed(1)}
+                  {movie.voteCount ? <span className="text-xs text-muted-foreground font-normal">({formatVotes(movie.voteCount)} votes on TMDB)</span> : null}
                 </span>
               )}
-              <span className="flex items-center gap-1">
-                <Calendar size={14} /> {releaseLabel}
-              </span>
-              {movie.certification && (
-                <span className="px-1.5 py-0.5 border border-foreground/40 rounded text-xs font-semibold text-foreground/80" title="Certification">
-                  {movie.certification}
+              <span>{movie.year}</span>
+              {runtime && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock size={14} /> {runtime}
                 </span>
               )}
+              {movie.directors?.length ? <span>Directed by <span className="text-foreground">{movie.directors.join(", ")}</span></span> : null}
             </div>
 
-            <div className="flex flex-wrap gap-2 mt-3">
+            <div className="flex flex-wrap gap-2 mt-4">
               {genreChips.map((g) => (
-                <span key={g} className="px-2 py-0.5 border border-border rounded text-xs">
+                <span key={g} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-foreground/80">
                   {g}
                 </span>
               ))}
             </div>
 
-            <p className="mt-4 text-foreground/80 max-w-2xl text-sm md:text-base leading-relaxed">{movie.description}</p>
+            <p className="mt-5 text-foreground/85 max-w-2xl leading-relaxed">{movie.description}</p>
 
-            <div className="flex flex-wrap gap-4 mt-6">
-              <button
-                onClick={() => setPlayer("play")}
-                className="btn-horror px-8 py-3 rounded-lg flex items-center gap-2 font-medium text-primary-foreground hover:scale-105 transition-transform"
-              >
-                <Play size={18} /> Play
-              </button>
-              {movie.trailerKey && (
+            <div className="flex flex-wrap gap-3 mt-7">
+              {primary}
+              {opts.film && opts.trailer && movie.trailerKey && (
                 <button
                   onClick={() => setPlayer("trailer")}
-                  className="px-6 py-3 rounded-lg border border-red-950/40 bg-red-950/20 hover:bg-red-950/40 text-foreground flex items-center gap-2 transition-colors"
+                  className="px-6 py-3.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-foreground inline-flex items-center gap-2 transition-colors"
                 >
                   <Film size={18} /> Trailer
                 </button>
               )}
               <button
-                onClick={toggleWatchlist}
-                disabled={authLoading}
-                aria-busy={authLoading}
-                className="px-6 py-3 rounded-lg border border-border bg-muted/50 hover:bg-muted text-foreground flex items-center gap-2 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                onClick={watchlist.toggle}
+                disabled={watchlist.disabled}
+                aria-pressed={watchlist.inList}
+                className="px-6 py-3.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-foreground inline-flex items-center gap-2 transition-colors disabled:opacity-60"
               >
-                {inWatchlist ? <Check size={18} /> : <Plus size={18} />}
-                {inWatchlist ? "In My List" : "My List"}
+                {watchlist.inList ? <Check size={18} className="text-primary" /> : <Plus size={18} />}
+                {watchlist.inList ? "In My List" : "My List"}
               </button>
             </div>
 
-            {movie.directors && movie.directors.length > 0 && (
-              <div className="mt-6">
-                <span className="text-xs text-muted-foreground uppercase tracking-wider">Directed by</span>
-                <p className="text-sm text-foreground/80 mt-1">{movie.directors.join(", ")}</p>
-              </div>
-            )}
             {!movie.castDetails?.length && movie.cast.length > 0 && (
-              <div className="mt-6">
-                <span className="text-xs text-muted-foreground uppercase tracking-wider">Cast</span>
-                <p className="text-sm text-foreground/70 mt-1">{movie.cast.join(" · ")}</p>
-              </div>
+              <p className="mt-6 text-sm text-muted-foreground">
+                Starring <span className="text-foreground/85">{movie.cast.join(", ")}</span>
+              </p>
             )}
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="container mx-auto px-6 md:px-16 space-y-12 py-8">
-        {/* Cast with photos (TMDB titles) */}
-        {movie.castDetails && movie.castDetails.length > 0 && (
-          <section aria-labelledby="cast-heading">
-            <h2 id="cast-heading" className="font-horror text-2xl text-primary tracking-wider mb-4">
-              Cast
-            </h2>
-            <div className="flex gap-4 overflow-x-auto pb-2" style={{ scrollbarWidth: "thin" }}>
-              {movie.castDetails.map((c) => (
-                <div key={`${c.name}-${c.character}`} className="flex-shrink-0 w-28 text-center">
-                  <div className="w-28 h-36 rounded-lg overflow-hidden bg-muted/40 border border-red-950/30 flex items-center justify-center">
-                    {c.profile ? (
-                      <img src={c.profile} alt={c.name} loading="lazy" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="font-horror text-3xl text-muted-foreground">{c.name.charAt(0)}</span>
-                    )}
-                  </div>
-                  <p className="text-xs text-foreground mt-2 font-medium leading-tight">{c.name}</p>
-                  {c.character && <p className="text-[11px] text-muted-foreground leading-tight">{c.character}</p>}
-                </div>
-              ))}
+      <main className="px-4 md:px-16 space-y-14 py-10">
+        {movie.stream && (
+          <section aria-labelledby="stream-heading" className="rounded-xl border border-white/10 bg-gradient-to-br from-red-950/30 to-transparent p-5 md:p-6 flex flex-col md:flex-row md:items-center gap-4 md:gap-8">
+            <div className="flex-1">
+              <h2 id="stream-heading" className="text-lg font-semibold text-foreground">
+                Free to watch, legally
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
+                {movie.title} is in the public domain. The full film streams from the {movie.stream.provider}, a non-profit library, with no sign-up and no ads. Your place is
+                saved on this device so you can pick up where you left off.
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setPlayer("film")} className="btn-horror px-5 py-2.5 rounded-lg text-sm font-semibold text-primary-foreground inline-flex items-center gap-2">
+                <Play size={15} className="fill-current" /> {resume ? "Resume" : "Play"}
+              </button>
+              <a
+                href={movie.stream.page}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-5 py-2.5 rounded-lg border border-white/15 text-sm hover:bg-white/5 transition-colors inline-flex items-center gap-2"
+              >
+                <Download size={15} /> Download
+              </a>
             </div>
           </section>
         )}
 
-        {/* Where to watch (TMDB titles) */}
-        {movie.tmdbId !== undefined && <WhereToWatch providers={movie.providers ?? null} />}
-      </div>
+        {movie.castDetails && movie.castDetails.length > 0 && (
+          <section aria-labelledby="cast-heading">
+            <h2 id="cast-heading" className="text-xl md:text-2xl font-semibold text-foreground mb-5">
+              Cast
+            </h2>
+            <ul className="flex gap-4 overflow-x-auto pb-2" style={{ scrollbarWidth: "thin" }}>
+              {movie.castDetails.map((c) => (
+                <li key={`${c.name}-${c.character}`} className="flex-shrink-0 w-28 text-center">
+                  <div className="w-28 h-36 rounded-lg overflow-hidden bg-muted/40 ring-1 ring-white/5 flex items-center justify-center">
+                    {c.profile ? (
+                      <img src={c.profile} alt={c.name} loading="lazy" className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-3xl font-semibold text-muted-foreground">{c.name.charAt(0)}</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-foreground mt-2 font-medium leading-tight">{c.name}</p>
+                  {c.character && <p className="text-[11px] text-muted-foreground leading-tight">{c.character}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
-      {/* Similar */}
-      {similarMovies.length > 0 && (
-        <div className="pb-16">
-          <MovieRow title="You Might Also Like" movies={similarMovies} />
+        {movie.tmdbId !== undefined && (
+          <div id="where-to-watch" className="scroll-mt-24">
+            <WhereToWatch providers={providers ?? null} />
+          </div>
+        )}
+      </main>
+
+      {similar.length > 0 && (
+        <div className="pb-12">
+          <MovieRow title="More like this" movies={similar} />
         </div>
       )}
 
       <SiteFooter />
 
-      {/* Video Player Modal */}
-      {player && (
-        <div className="fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={`${movie.title} ${player}`}>
-          <div className="relative w-full max-w-5xl aspect-video bg-black rounded-lg overflow-hidden border border-red-950/40 shadow-[0_0_50px_rgba(220,38,38,0.35)]">
-            <button
-              onClick={() => setPlayer(null)}
-              aria-label="Close player"
-              className="absolute top-4 right-4 z-10 p-2 rounded-full bg-red-950/60 hover:bg-primary text-foreground transition-colors border border-red-950/40 shadow-[0_0_10px_rgba(220,38,38,0.4)]"
-            >
-              <X size={20} />
-            </button>
-            {player === "trailer" && movie.trailerKey ? (
-              <iframe
-                src={youtubeEmbedUrl(movie.trailerKey)}
-                title={`${movie.title} Trailer`}
-                className="w-full h-full border-0"
-                allowFullScreen
-                allow="autoplay; encrypted-media; picture-in-picture"
-              />
-            ) : isSeed ? (
-              movie.trailer ? (
-                <video src={movie.trailer} title={`${movie.title} Trailer`} className="w-full h-full object-cover" controls autoPlay playsInline loop />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-muted-foreground font-horror">No preview available.</div>
-              )
-            ) : (
-              <iframe
-                src={getVidkingEmbedUrl(movie)}
-                title={`${movie.title} Player`}
-                className="w-full h-full border-0"
-                allowFullScreen
-                allow="autoplay; encrypted-media; picture-in-picture"
-              />
-            )}
-          </div>
-        </div>
-      )}
+      {player && <Theater movie={movie} mode={player} onClose={() => setPlayer(null)} />}
     </div>
   );
 };

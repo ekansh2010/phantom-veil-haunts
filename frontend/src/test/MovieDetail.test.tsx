@@ -42,6 +42,6 @@ describe("MovieDetail watchlist button", () => {
     const button = await screen.findByRole("button", { name: /my list/i });
     expect(button).toBeEnabled();
     fireEvent.click(button);
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Login required" }));
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Sign in to save films" }));
   });
 });

@@ -24,7 +24,13 @@ Phantom Veil is a **horror movie hub**. It brings together around **1,000 horror
 
 The moment you arrive, you're pulled into a stormy graveyard: rain falls, lightning flashes, bats fly past, fog rolls across the ground and eerie music plays. Your mouse cursor even works like a flashlight in the dark. 🔦
 
-Behind the atmosphere is a full movie platform: browse, search, watch trailers, find where to stream a film, and keep your own watchlist.
+Behind the atmosphere is a full movie platform: browse, search, **watch complete films for free**, watch trailers, find where to stream everything else, and keep your own watchlist.
+
+### 🎬 Real films you can actually watch
+
+36 horror classics that are in the **public domain** play in full, right on the site: *Night of the Living Dead*, *Nosferatu*, *The Cabinet of Dr. Caligari*, *Carnival of Souls*, *House on Haunted Hill*, *White Zombie* and more. They stream legally from the [Internet Archive](https://archive.org/details/feature_films), and your place in each film is saved so you can pick up where you left off.
+
+Newer films are copyrighted, so for those Phantom Veil plays the official trailer and shows which streaming services carry the film in your region.
 
 ## 🎬 Features
 
@@ -34,6 +40,7 @@ Behind the atmosphere is a full movie platform: browse, search, watch trailers, 
 | 🗂️ | **Smart rows** | Trending, Top Rated, Classics, Coming Soon, and more |
 | 🧟 | **Sub-genres** | Supernatural, Psychological, Slasher, Zombie, Haunted House |
 | 🔍 | **Search and browse** | Find films by title, actor, director, decade or rating |
+| ▶️ | **Full movies, free** | 36 public-domain classics stream in full, with resume and "Continue watching" |
 | 🎥 | **Movie pages** | Trailer, cast with photos, director, rating and runtime |
 | 📺 | **Where to watch** | See which streaming services have the film |
 | ⭐ | **Watchlist** | Save films to watch later |
@@ -72,6 +79,16 @@ npm run dev              # website on :8080, server on :5000
 ```
 
 Open **http://localhost:8080**. Demo login: `nightwatcher@phantomveil.app` / `Phantom123`
+
+### Enable the full library (TMDB)
+
+Without a key the site shows the 36 free full-length films. To add ~1,000 more horror titles with trailers, cast photos, ratings and where-to-watch:
+
+1. Create a free account at [themoviedb.org](https://www.themoviedb.org/) → Settings → API, and copy the **API Read Access Token**.
+2. Add it to `.env` as `TMDB_READ_TOKEN=...` (and to your Vercel project's environment variables for the live site).
+3. Run `npm run import:tmdb` once to import the library. A daily cron keeps it fresh.
+
+The free films are matched to their TMDB records automatically, so they pick up real ratings, backdrops and cast photos while still playing in full.
 
 ## 📚 More details
 

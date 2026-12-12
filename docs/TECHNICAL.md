@@ -20,7 +20,7 @@ Phantom Veil is a horror movie hub: browse curated and live horror titles, watch
 ## Features
 
 - **Horror movie library (TMDB)**: once a TMDB credential is set, TMDB is the primary source. About 1000 popular horror movies plus top-rated, now playing, upcoming, classic (pre-1980) and sub-genre collections (Supernatural, Psychological, Slasher, Zombie, Haunted House) are imported into MongoDB (upsert by `tmdbId`, idempotent) and refreshed daily by a Vercel Cron job. See [Enable TMDB](#enable-tmdb).
-- **Fallback catalog**: without a TMDB credential the app works exactly as before: the bundled titles plus horror shows synced from TVmaze at most once per 24 h. If an upstream API fails, the stored catalog is still served.
+- **Bundled catalog**: 36 public-domain horror features (`backend/src/data/publicDomain.ts`) that stream in full from the Internet Archive. They are upserted on boot whenever the bundled data changes, and are the whole library when TMDB isn't configured. With TMDB, each one is linked to its TMDB record (`services/tmdb/publicDomain.service.ts`), which then carries the stream; TMDB titles that match a bundled film by title and year get the stream attached during sync. The earlier placeholder titles and TVmaze shows are removed on boot.
 - **Rows**: Trending, New Nightmares, Top Rated, the sub-genres, Classic and Coming Soon (TMDB mode), each with a "See all" link into Browse.
 - **Browse**: `/browse` with sub-genre, decade, minimum rating and sort filters, and infinite scroll. Works for both data sources.
 - **Movie detail**: backdrop, tagline, runtime, certification, rating and vote count, genres, director, cast with photos, YouTube trailer, and "Where to watch" providers (region `TMDB_REGION`, default IN, then US) with TMDB/JustWatch attribution. Videos, credits and providers are fetched lazily on the first view and cached for `TMDB_DETAILS_TTL_HOURS`. Unknown `tv-*` / `tmdb-*` ids are fetched on demand, so deep links work.
@@ -182,7 +182,7 @@ Single-server mode: `npm run build && npm start` serves the API and the built SP
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | recommended | none | Seeds the first admin if none exists |
 | `ADMIN_USERNAME` | no | `VeilKeeper` | Seeded admin username |
 | `SEED_DEMO_DATA` | no | true (dev) / false (prod) | Seed catalog and demo users into an empty DB |
-| `EXTERNAL_CATALOG_ENABLED` | no | true (false in tests) | TVmaze/TMDB sync |
+| `EXTERNAL_CATALOG_ENABLED` | no | true (false in tests) | TMDB sync |
 | `EXTERNAL_SYNC_TTL_HOURS` | no | `24` | Sync interval |
 | `TMDB_READ_TOKEN` | no | none | TMDB API Read Access Token (preferred). Makes TMDB the primary source |
 | `TMDB_API_KEY` | no | none | TMDB v3 API key (alternative to the read token) |

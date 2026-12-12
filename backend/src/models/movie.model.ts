@@ -1,6 +1,6 @@
 import mongoose, { Model, Schema } from "mongoose";
 
-export type MovieSource = "seed" | "admin" | "tvmaze" | "tmdb";
+export type MovieSource = "seed" | "admin" | "tvmaze" | "tmdb" | "archive";
 export type MediaType = "movie" | "tv";
 
 export interface CastMember {
@@ -75,6 +75,15 @@ export interface IMovie {
   /** When videos/credits/providers were last fetched (lazy detail cache). */
   detailsFetchedAt?: Date;
 
+  // ---- Full-length stream (public-domain films on the Internet Archive) ----
+  archiveId?: string;
+  /** Path of the MP4 inside the archive item. */
+  archiveFile?: string;
+  /** For "archive" titles: the TMDB record that now carries this film (it replaces this one in listings). */
+  linkedId?: string;
+  /** Last attempt to find this "archive" title on TMDB. */
+  linkCheckedAt?: Date;
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,7 +104,7 @@ const MovieSchema = new Schema<IMovie>(
     trailer: { type: String, maxlength: 2048 },
     imdbId: { type: String, maxlength: 20 },
     mediaType: { type: String, enum: ["movie", "tv"], default: "movie" },
-    source: { type: String, enum: ["seed", "admin", "tvmaze", "tmdb"], default: "admin", index: true },
+    source: { type: String, enum: ["seed", "admin", "tvmaze", "tmdb", "archive"], default: "admin", index: true },
     popularity: { type: Number, default: 0, min: 0, max: 100 },
 
     tmdbId: { type: Number },
@@ -134,6 +143,10 @@ const MovieSchema = new Schema<IMovie>(
     },
     isHorror: { type: Boolean },
     detailsFetchedAt: { type: Date },
+    archiveId: { type: String, maxlength: 200 },
+    archiveFile: { type: String, maxlength: 500 },
+    linkedId: { type: String, maxlength: 100 },
+    linkCheckedAt: { type: Date },
   },
   { versionKey: false, timestamps: true },
 );

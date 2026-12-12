@@ -1,42 +1,69 @@
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { env } from "../config/env.js";
-import { DEMO_PASSWORD, DEMO_USERS, SEED_MOVIES } from "../data/catalog.js";
-import { Movie, User, WatchlistEntry } from "../models/index.js";
+import { DEMO_PASSWORD, DEMO_USERS, LEGACY_SEED_IDS, SEED_MOVIES } from "../data/catalog.js";
+import { Movie, SyncState, User, WatchlistEntry } from "../models/index.js";
 import { BCRYPT_ROUNDS, CASE_INSENSITIVE, generateId } from "../utils/helpers.js";
 import { logger } from "../utils/logger.js";
 
 const DEV_ADMIN_EMAIL = "admin@phantomveil.local";
+const CATALOG_KEY = "archive-catalog";
+/** Changes whenever the bundled film list changes, so a deploy refreshes it once. */
+export const CATALOG_VERSION = createHash("sha1").update(JSON.stringify(SEED_MOVIES)).digest("hex").slice(0, 12);
 
 /**
- * Idempotent, NON-destructive seeding. Existing data is never modified or deleted.
+ * Idempotent seeding, run once per process after connecting.
  *
+ * - Catalog: upserts the bundled public-domain films whenever their data changes, and
+ *   removes the made-up titles and TVmaze shows earlier versions stored (none could be played).
  * - Admin: created from ADMIN_EMAIL/ADMIN_PASSWORD when no admin exists. With demo
  *   seeding on (non-production default) a local demo admin is used as a fallback.
- * - Catalog + demo users/watchlists: only when SEED_DEMO_DATA is on AND the movie
- *   collection is empty (so admin edits/deletions are respected afterwards).
+ * - Demo users and their watchlists: only when SEED_DEMO_DATA is on.
  */
 export const seedDatabase = async (): Promise<void> => {
   try {
     await seedAdmin();
-
-    if (env.SEED_DEMO_DATA && (await Movie.estimatedDocumentCount()) === 0) {
-      logger.info("Seeding catalog and demo users...");
-      await Movie.insertMany(SEED_MOVIES, { ordered: false }).catch(() => undefined);
-
-      const demoHash = await bcrypt.hash(DEMO_PASSWORD, BCRYPT_ROUNDS);
-      for (const demo of DEMO_USERS) {
-        const exists = await User.exists({ $or: [{ id: demo.id }, { email: demo.email }, { username: demo.username }] }).collation(CASE_INSENSITIVE);
-        if (exists) continue;
-        await User.create({ id: demo.id, email: demo.email, username: demo.username, favoriteGenre: demo.favoriteGenre, passwordHash: demoHash, role: "user" });
-        await WatchlistEntry.insertMany(
-          demo.watchlist.map((movieId) => ({ userId: demo.id, movieId })),
-          { ordered: false },
-        ).catch(() => undefined);
-      }
-    }
+    await syncBundledCatalog();
+    if (env.SEED_DEMO_DATA) await seedDemoUsers();
   } catch (error) {
     // Seeding must never take the API down.
     logger.error("Database seeding failed", error);
+  }
+};
+
+export const syncBundledCatalog = async (): Promise<void> => {
+  const state = await SyncState.findOne({ key: CATALOG_KEY }).lean();
+  if (state?.version === CATALOG_VERSION && (await Movie.exists({ source: "archive" }))) return;
+
+  // Retire the placeholder catalog: the 8 invented titles and cached TVmaze shows.
+  const retired = await Movie.find({ $or: [{ source: "seed", id: { $in: LEGACY_SEED_IDS } }, { source: "tvmaze" }] }, { id: 1 }).lean();
+  if (retired.length) {
+    const ids = retired.map((m) => m.id);
+    await Movie.deleteMany({ id: { $in: ids } });
+    await WatchlistEntry.deleteMany({ movieId: { $in: ids } });
+    logger.info(`Removed ${ids.length} placeholder title(s)`);
+  }
+
+  // Curated fields only; TMDB links (linkedId, linkCheckedAt) are left alone.
+  await Movie.bulkWrite(
+    SEED_MOVIES.map((m) => ({ updateOne: { filter: { id: m.id }, update: { $set: m }, upsert: true } })),
+    { ordered: false },
+  );
+  await SyncState.updateOne({ key: CATALOG_KEY }, { $set: { lastSuccessAt: new Date(), itemCount: SEED_MOVIES.length, version: CATALOG_VERSION } }, { upsert: true });
+  logger.info(`Bundled catalog synced (${SEED_MOVIES.length} full-length films)`);
+};
+
+const seedDemoUsers = async () => {
+  let demoHash: string | null = null;
+  for (const demo of DEMO_USERS) {
+    const exists = await User.exists({ $or: [{ id: demo.id }, { email: demo.email }, { username: demo.username }] }).collation(CASE_INSENSITIVE);
+    if (exists) continue;
+    demoHash ??= await bcrypt.hash(DEMO_PASSWORD, BCRYPT_ROUNDS);
+    await User.create({ id: demo.id, email: demo.email, username: demo.username, favoriteGenre: demo.favoriteGenre, passwordHash: demoHash, role: "user" });
+    await WatchlistEntry.insertMany(
+      demo.watchlist.map((movieId) => ({ userId: demo.id, movieId })),
+      { ordered: false },
+    ).catch(() => undefined);
   }
 };
 

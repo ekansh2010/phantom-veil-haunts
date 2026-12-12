@@ -13,6 +13,8 @@ export interface ISyncState {
   /** Titles upserted since the plan (re)started. */
   runCount?: number;
   lastError?: string;
+  /** Content version of what was last synced (e.g. the bundled catalog hash). */
+  version?: string;
 }
 
 const SyncStateSchema = new Schema<ISyncState>(
@@ -25,6 +27,7 @@ const SyncStateSchema = new Schema<ISyncState>(
     total: { type: Number },
     runCount: { type: Number, default: 0 },
     lastError: { type: String, maxlength: 500 },
+    version: { type: String, maxlength: 64 },
   },
   { versionKey: false },
 );

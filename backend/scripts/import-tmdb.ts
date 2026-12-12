@@ -7,13 +7,15 @@
  *   npm run import:tmdb -- --max-pages=10  # stop after 10 pages
  *
  * Reads MONGODB_URI and TMDB_READ_TOKEN (or TMDB_API_KEY) from the environment / .env.
- * Connects with plain mongoose (no seeding), so it is safe against the production DB.
+ * Connects with plain mongoose; only the bundled public-domain catalog is synced, no demo data.
  */
 import dns from "dns";
 import mongoose from "mongoose";
 import { pathToFileURL } from "url";
 import { env, isTmdbConfigured } from "../src/config/env.js";
+import { syncBundledCatalog } from "../src/database/seed.js";
 import { Movie } from "../src/models/index.js";
+import { linkPublicDomainFilms } from "../src/services/tmdb/publicDomain.service.js";
 import { runTmdbSync, SyncMode, SyncResult } from "../src/services/tmdb/sync.service.js";
 
 export interface ImportArgs {
@@ -67,7 +69,10 @@ const main = async () => {
   await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 15_000 });
   try {
     await Movie.createIndexes(); // ensures the tmdbId/subgenre indexes (never drops any)
+    await syncBundledCatalog(); // the public-domain films the linker attaches streams from
     const result = await runImport(args);
+    const link = await linkPublicDomainFilms();
+    console.log(`[import:tmdb] Public-domain films linked to TMDB: ${link.linked} (${link.checked} checked)`);
     console.log(`[import:tmdb] TMDB titles stored: ${await Movie.countDocuments({ source: "tmdb" })}`);
     if (result.error) process.exitCode = 1;
   } finally {

@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation } from "mongoose";
 import { env, isTmdbConfigured } from "../../config/env.js";
+import { streamFieldsFor } from "../../data/publicDomain.js";
 import { IMovie, Movie, SyncState } from "../../models/index.js";
 import { logger } from "../../utils/logger.js";
 import { createTmdbClient, TmdbClient, TmdbError } from "./client.js";
@@ -64,17 +65,27 @@ export const buildPlan = (mode: SyncMode, today: Date = new Date()): PlanStep[] 
     })),
   );
 
+/** Adds the full-length stream (and its sub-genres) when a TMDB record is a known public-domain film. */
+const withStream = <T extends object>(set: T, fields: Pick<TmdbListFields, "title" | "year" | "originalTitle">, tags: string[]) => {
+  const pd = streamFieldsFor(fields.title, fields.year, fields.originalTitle);
+  if (!pd) return { set: set as T & Partial<Pick<IMovie, "archiveId" | "archiveFile">>, tags };
+  return { set: { ...set, archiveId: pd.archiveId, archiveFile: pd.archiveFile, isHorror: true }, tags: [...new Set([...tags, ...pd.tags])] };
+};
+
 /** Upserts list results by tmdb id in ONE bulk write. Curated (seed/admin) titles are never overwritten. */
 export const upsertTmdbMovies = async (items: Array<{ fields: TmdbListFields; tags: string[] }>): Promise<number> => {
   const unique = [...new Map(items.map((i) => [i.fields.id, i])).values()];
   if (!unique.length) return 0;
-  const ops: AnyBulkWriteOperation<IMovie>[] = unique.map(({ fields, tags }) => ({
-    updateOne: {
-      filter: { id: fields.id, source: "tmdb" },
-      update: { $set: definedOnly(fields), ...(tags.length ? { $addToSet: { subgenres: { $each: tags } } } : {}) },
-      upsert: true,
-    },
-  }));
+  const ops: AnyBulkWriteOperation<IMovie>[] = unique.map(({ fields, tags }) => {
+    const { set, tags: allTags } = withStream(definedOnly(fields), fields, tags);
+    return {
+      updateOne: {
+        filter: { id: fields.id, source: "tmdb" },
+        update: { $set: set, ...(allTags.length ? { $addToSet: { subgenres: { $each: allTags } } } : {}) },
+        upsert: true,
+      },
+    };
+  });
   try {
     await Movie.bulkWrite(ops, { ordered: false });
   } catch (err) {
@@ -143,7 +154,7 @@ export interface SyncResult {
 }
 
 export const syncStateKey = (mode: SyncMode) => `tmdb-sync:${mode}`;
-export const NOT_CONFIGURED_MESSAGE = "TMDB is not configured (set TMDB_READ_TOKEN or TMDB_API_KEY); using the bundled + TVmaze catalog.";
+export const NOT_CONFIGURED_MESSAGE = "TMDB is not configured (set TMDB_READ_TOKEN or TMDB_API_KEY); serving the bundled public-domain catalog.";
 
 /**
  * Resumable, idempotent TMDB import. Each call runs plan steps until the time
@@ -223,9 +234,10 @@ export const fetchAndStoreTmdbDetails = async (tmdbId: number, client: TmdbClien
   const data = await client.getOrNull<any>(`/movie/${tmdbId}`, { append_to_response: DETAIL_APPEND, language: "en-US" });
   const mapped = data ? mapTmdbDetails(data, providerRegions(env.TMDB_REGION)) : null;
   if (!mapped || mapped.fields.tmdbId !== tmdbId) return null;
-  const { fields, tags } = mapped;
+  const { fields } = mapped;
+  const { set, tags } = withStream({ ...definedOnly(fields), providers: fields.providers ?? null }, fields, mapped.tags);
   const update = {
-    $set: { ...definedOnly(fields), providers: fields.providers ?? null },
+    $set: set,
     ...(tags.length ? { $addToSet: { subgenres: { $each: tags } } } : {}),
   };
   try {

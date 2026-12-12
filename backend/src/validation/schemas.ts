@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SUBGENRE_KEYS } from "../services/tmdb/subgenres.js";
+import { BROWSE_FILTER_KEYS } from "../services/tmdb/subgenres.js";
 
 // ---------- shared ----------
 
@@ -94,7 +94,7 @@ export const searchMoviesQuery = z.object({
 const optionalNumber = (schema: z.ZodType<number>) => z.preprocess((v) => (v === "" || v === undefined ? undefined : v), z.coerce.number().pipe(schema).optional());
 
 export const browseMoviesQuery = z.object({
-  subgenre: z.preprocess((v) => (v === "" ? undefined : v), z.enum(SUBGENRE_KEYS).optional()),
+  subgenre: z.preprocess((v) => (v === "" ? undefined : v), z.enum(BROWSE_FILTER_KEYS).optional()),
   decade: optionalNumber(
     z
       .number()

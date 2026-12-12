@@ -5,7 +5,7 @@ import { tagsFromKeywords } from "./subgenres.js";
 
 export const TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p";
 export const HORROR_GENRE_ID = 27;
-export const FALLBACK_POSTER = "/posters/poster3.jpg";
+export const FALLBACK_POSTER = "/posters/no-poster.svg";
 
 /** TMDB's movie genre list (stable; avoids a /genre/movie/list call). */
 export const TMDB_GENRES: Record<number, string> = {
