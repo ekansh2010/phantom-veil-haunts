@@ -20,11 +20,11 @@
 
 ## 👻 What is Phantom Veil?
 
-Phantom Veil is a **horror movie hub**. It brings together around **1,000 horror films**, from timeless classics to upcoming releases, in one beautifully haunted place.
+Phantom Veil is a **horror movie hub**. It streams **36 classic horror films in full**, free and legally, in one beautifully haunted place.
 
 The moment you arrive, you're pulled into a stormy graveyard: rain falls, lightning flashes, bats fly past, fog rolls across the ground and eerie music plays. Your mouse cursor even works like a flashlight in the dark. 🔦
 
-Behind the atmosphere is a full movie platform: browse, search, **watch complete films for free**, watch trailers, find where to stream everything else, and keep your own watchlist.
+Behind the atmosphere is a full movie platform: browse, search, **watch complete films for free** and keep your own watchlist.
 
 ### 🎬 Real films you can actually watch
 
@@ -32,19 +32,19 @@ Behind the atmosphere is a full movie platform: browse, search, **watch complete
 
 **27 of the 36 play in HD (720p to 1080p).** Each film uses the sharpest public-domain copy available, every card shows an HD or SD badge, and if a copy won't load the player quietly switches to a backup copy. The other 9 only exist in SD so far.
 
-Newer films are copyrighted, so for those Phantom Veil plays the official trailer and shows which streaming services carry the film in your region.
+Newer films are copyrighted, so they are left out by default. Connect TMDB with `TMDB_PLAYABLE_ONLY=false` (see below) to add ~1,000 newer titles that offer the official trailer and where-to-watch instead of the film.
 
 ## 🎬 Features
 
 | | Feature | What it means for you |
 |---|---|---|
-| 🎞️ | **Huge horror library** | ~1,000 films, refreshed automatically every day |
-| 🗂️ | **Smart rows** | Trending, Top Rated, Classics, Coming Soon, and more |
+| 🎞️ | **Horror library** | 36 full-length public-domain classics; optionally ~1,000 more titles from TMDB, refreshed daily |
+| 🗂️ | **Smart rows** | Watch Free Tonight, Supernatural, Silent Nightmares, Haunted House and more |
 | 🧟 | **Sub-genres** | Supernatural, Psychological, Slasher, Zombie, Haunted House |
 | 🔍 | **Search and browse** | Find films by title, actor, director, decade or rating |
 | ▶️ | **Full movies, free** | 36 public-domain classics stream in full on the site (27 in HD), with resume and "Continue watching" |
-| 🎥 | **Movie pages** | Trailer, cast with photos, director, rating and runtime |
-| 📺 | **Where to watch** | See which streaming services have the film |
+| 🎥 | **Movie pages** | Director, cast, runtime and similar films (ratings, cast photos and trailers with TMDB) |
+| 📺 | **Where to watch** | For TMDB titles, which streaming services have the film |
 | ⭐ | **Watchlist** | Save films to watch later |
 | 👤 | **Accounts and profile** | Sign up, log in, reset password, pick a favourite genre |
 | 🛡️ | **Admin tools** | Manage movies and users |
@@ -62,7 +62,7 @@ flowchart LR
 1. The **website** (React) shows the spooky pages and movie rows.
 2. It asks the **server** (Express) for data such as movies, search results or your watchlist.
 3. The server reads and saves everything in a **MongoDB** database.
-4. Every night, the server pulls fresh movie details from **TMDB**, a large public film database.
+4. If a TMDB key is set, the server pulls fresh movie details from **TMDB**, a large public film database, every night.
 
 ## 🛠️ Built with
 
