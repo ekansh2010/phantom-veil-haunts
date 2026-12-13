@@ -16,7 +16,8 @@
     "test:backend": "vitest run --config backend/vitest.config.ts",
     "test:frontend": "vitest run --root frontend",
     "test:watch": "vitest --config backend/vitest.config.ts",
-    "import:tmdb": "tsx backend/scripts/import-tmdb.ts"
+    "import:tmdb": "tsx backend/scripts/import-tmdb.ts",
+    "smoke": "tsx backend/scripts/smoke-live.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
